@@ -167,7 +167,7 @@ NTSTATUS unmarshal_nfs41_dirquery(
         cur->u.QueryFile.mdl_buf,
         cur->u.QueryFile.mdl);
     if (buf_len > cur->u.QueryFile.buf_len)
-        cur->status = STATUS_BUFFER_TOO_SMALL;
+        cur->marshall_error = ERROR_INSUFFICIENT_BUFFER;
     cur->u.QueryFile.buf_len = buf_len;
 
     return status;
@@ -199,12 +199,14 @@ NTSTATUS map_querydir_errors(
     DWORD status)
 {
     switch (status) {
-    case ERROR_ACCESS_DENIED:       return STATUS_ACCESS_DENIED;
+    case ERROR_ACCESS_DENIED:
+    case ERROR_NOACCESS:            return STATUS_ACCESS_DENIED;
     case ERROR_BUFFER_OVERFLOW:     return STATUS_BUFFER_OVERFLOW;
     case ERROR_FILE_NOT_FOUND:      return STATUS_NO_SUCH_FILE;
     case ERROR_NETNAME_DELETED:     return STATUS_NETWORK_NAME_DELETED;
     case ERROR_INVALID_PARAMETER:   return STATUS_INVALID_PARAMETER;
     case ERROR_NO_MORE_FILES:       return STATUS_NO_MORE_FILES;
+    case ERROR_NOT_ENOUGH_MEMORY:
     case ERROR_OUTOFMEMORY:         return STATUS_INSUFFICIENT_RESOURCES;
     case ERROR_FILENAME_EXCED_RANGE: return STATUS_NAME_TOO_LONG;
     case ERROR_INTERNAL_ERROR:      return STATUS_INTERNAL_ERROR;
@@ -309,12 +311,12 @@ NTSTATUS nfs41_QueryDirectory(
         goto out;
     }
 
-    if (entry->status == STATUS_BUFFER_TOO_SMALL) {
+    if (entry->fs_error == ERROR_INSUFFICIENT_BUFFER) {
         DbgP("nfs41_QueryDirectory: buffer too small provided %d need %lu\n",
             RxContext->Info.LengthRemaining, entry->u.QueryFile.buf_len);
         RxContext->InformationToReturn = entry->u.QueryFile.buf_len;
         status = STATUS_BUFFER_TOO_SMALL;
-    } else if (entry->status == STATUS_SUCCESS) {
+    } else if (entry->fs_error == ERROR_SUCCESS) {
 #ifdef ENABLE_TIMINGS
         InterlockedIncrement(&DevExt->timings.readdir.sops);
         InterlockedAdd64(&DevExt->timings.readdir.size,
@@ -322,14 +324,15 @@ NTSTATUS nfs41_QueryDirectory(
 #endif
         RxContext->Info.LengthRemaining -= entry->u.QueryFile.buf_len;
         status = STATUS_SUCCESS;
-    } else if ((entry->status == STATUS_ACCESS_VIOLATION) ||
-        (entry->status == STATUS_INSUFFICIENT_RESOURCES)) {
-        DbgP("nfs41_QueryDirectory: internal error: entry->status=0x%lx\n",
-            (long)entry->status);
+    } else if ((entry->fs_error == ERROR_NOACCESS) ||
+        (entry->fs_error == ERROR_NOT_ENOUGH_MEMORY)) {
+        DbgP("nfs41_QueryDirectory: "
+            "internal error: entry->fs_error=0x%lx\n",
+            (long)entry->fs_error);
         status = STATUS_INSUFFICIENT_RESOURCES;
     } else {
         /* map windows ERRORs to NTSTATUS */
-        status = map_querydir_errors(entry->status);
+        status = map_querydir_errors(entry->fs_error);
     }
 
 out:

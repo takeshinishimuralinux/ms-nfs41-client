@@ -393,16 +393,16 @@ NTSTATUS nfs41_QueryFileInformation(
         goto out;
     }
 
-    if (entry->status == STATUS_BUFFER_TOO_SMALL) {
+    if (entry->fs_error == ERROR_INSUFFICIENT_BUFFER) {
         RxContext->InformationToReturn = entry->u.QueryFile.buf_len;
         print_error("nfs41_QueryFileInformation: "
-            "entry->status == STATUS_BUFFER_TOO_SMALL\n");
+            "entry->fs_error == ERROR_INSUFFICIENT_BUFFER\n");
         status = STATUS_BUFFER_TOO_SMALL;
     }
     else
 #ifdef NFS41_DRIVER_WINSTREAMS_SUPPORT
     if ((InfoClass == FileStreamInformation) &&
-        (entry->status == STATUS_BUFFER_OVERFLOW)) {
+        (entry->fs_error == ERROR_BUFFER_OVERFLOW)) {
         /*
          * |FileStreamInformation| must return |STATUS_BUFFER_OVERFLOW| if
          * the buffer is too small to store all data
@@ -410,13 +410,13 @@ NTSTATUS nfs41_QueryFileInformation(
         RxContext->InformationToReturn = entry->u.QueryFile.buf_len;
         print_error("nfs41_QueryFileInformation: "
             "FileStreamInformation: "
-            "entry->status == STATUS_BUFFER_OVERFLOW\n");
+            "entry->fs_error == ERROR_BUFFER_OVERFLOW\n");
         status = STATUS_BUFFER_OVERFLOW;
     } else
 #endif /* NFS41_DRIVER_WINSTREAMS_SUPPORT */
-    if (entry->status == STATUS_SUCCESS) {
+    if (entry->fs_error == ERROR_SUCCESS) {
 #ifdef DEBUG_FILE_QUERY
-        print_error("nfs41_QueryFileInformation: entry->status == STATUS_SUCCESS\n");
+        print_error("nfs41_QueryFileInformation: entry->fs_error == ERROR_SUCCESS\n");
 #endif
         BOOLEAN DeletePending = FALSE;
 #ifdef ENABLE_TIMINGS
@@ -492,10 +492,10 @@ NTSTATUS nfs41_QueryFileInformation(
                 "Unhandled/unsupported InfoClass(%d)\n", (int)InfoClass);
         }
     } else {
-        status = map_queryfile_error(entry->status);
+        status = map_queryfile_error(entry->fs_error);
         print_error("nfs41_QueryFileInformation: "
-            "status(0x%lx) = map_queryfile_error(entry->status(0x%lx));\n",
-            (long)status, (long)entry->status);
+            "status(0x%lx) = map_queryfile_error(entry->fs_error(0x%lx));\n",
+            (long)status, (long)entry->fs_error);
     }
 out:
     if (entry) {

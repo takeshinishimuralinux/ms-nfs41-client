@@ -189,13 +189,14 @@ NTSTATUS unmarshal_nfs41_getacl(
     cur->u.Acl.buf = RxAllocatePoolWithTag(NonPagedPoolNx,
         buf_len, NFS41_MM_POOLTAG_ACL);
     if (cur->u.Acl.buf == NULL) {
-        cur->status = status = STATUS_INSUFFICIENT_RESOURCES;
+        cur->marshall_error = ERROR_NOT_ENOUGH_MEMORY;
+        status = STATUS_INSUFFICIENT_RESOURCES;
         goto out;
     }
     UPDOWNCALL_MEMCPY(cur->u.Acl.buf, *buf, buf_len);
     *buf += buf_len;
     if (buf_len > cur->u.Acl.buf_len)
-        cur->status = STATUS_BUFFER_TOO_SMALL;
+        cur->marshall_error = ERROR_INSUFFICIENT_BUFFER;
     cur->u.Acl.buf_len = buf_len;
 
 out:
@@ -362,7 +363,7 @@ NTSTATUS nfs41_QuerySecurityInformation(
         goto out;
     }
 
-    if (entry->status == STATUS_BUFFER_TOO_SMALL) {
+    if (entry->fs_error == ERROR_INSUFFICIENT_BUFFER) {
         DbgP("nfs41_QuerySecurityInformation: "
             "STATUS_BUFFER_OVERFLOW for entry, "
             "got %lu, need %lu\n",
@@ -375,7 +376,7 @@ NTSTATUS nfs41_QuerySecurityInformation(
             RxFreePool(entry->u.Acl.buf);
             entry->u.Acl.buf = NULL;
         }
-    } else if (entry->status == STATUS_SUCCESS) {
+    } else if (entry->fs_error == ERROR_SUCCESS) {
         /*
          * Free previous ACL data. This can happen if two concurrent
          * requests are executed for the same file
@@ -408,7 +409,7 @@ NTSTATUS nfs41_QuerySecurityInformation(
             entry->u.Acl.buf_len);
 #endif
     } else {
-        status = map_query_acl_error(entry->status);
+        status = map_query_acl_error(entry->fs_error);
 
         if (entry->u.Acl.buf) {
             RxFreePool(entry->u.Acl.buf);
@@ -552,7 +553,7 @@ NTSTATUS nfs41_SetSecurityInformation(
         goto out;
     }
 
-    status = map_query_acl_error(entry->status);
+    status = map_query_acl_error(entry->fs_error);
     if (!status) {
         DbgP("nfs41_SetSecurityInformation: "
             "returned changeattr=%llu,mode=0%o,previous_mode=0%o\n",

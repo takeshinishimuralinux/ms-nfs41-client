@@ -938,9 +938,7 @@ out:
             debug_status_msg = "ERROR_NO_MORE_FILES";
             break;
         case ERROR_BUFFER_OVERFLOW:
-            upcall->last_error = status;
-            status = ERROR_SUCCESS;
-            debug_status_msg = "ERROR_BUFFER_OVERFLOW==SUCCESS";
+            debug_status_msg = "ERROR_BUFFER_OVERFLOW";
             break;
         }
     }

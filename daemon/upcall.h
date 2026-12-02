@@ -81,6 +81,8 @@ typedef struct __open_upcall_args {
     DWORD want_deleg;
     DWORD deleg_type;
     PFILE_FULL_EA_INFORMATION ea;
+    DWORD create_information;
+    BOOLEAN reparse_required;
     BOOLEAN created;
     BOOLEAN symlink_embedded;
     nfs41_sysop_open_symlinktarget_type symlinktarget_type;
@@ -320,8 +322,8 @@ typedef enum _nfs41_opcodes nfs41_opcodes;
 typedef struct __nfs41_upcall {
     KXID                    kxid;
     nfs41_opcodes           opcode;
-    uint32_t                status;
-    uint32_t                last_error;
+    DWORD                   marshall_error;
+    DWORD                   fs_error;
     upcall_args             args;
 
     /*

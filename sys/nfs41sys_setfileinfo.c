@@ -565,7 +565,7 @@ NTSTATUS nfs41_SetFileInformationImpl(
         goto out;
     }
 
-    status = map_setfile_error(entry->status);
+    status = map_setfile_error(entry->fs_error);
     if (!status) {
         nfs41_fcb->changeattr = entry->changeattr;
 

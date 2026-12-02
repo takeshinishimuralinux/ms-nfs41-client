@@ -339,8 +339,11 @@ static void cancel_lock(IN nfs41_upcall *upcall)
 
     DPRINTF(1, ("--> cancel_lock()\n"));
 
-    /* can't do 'if (upcall->status)' here, because a handle_lock() success
-     * could be overwritten by upcall_marshall() or allocation failure */
+    /*
+     * Can't do 'if (upcall->marshall_error)' here, because a |handle_lock()|
+     * success could be overwritten by |upcall_marshall()| or allocation
+     * failure
+     */
     if (!args->acquired)
         goto out;
 

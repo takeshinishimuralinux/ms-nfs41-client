@@ -315,7 +315,7 @@ NTSTATUS nfs41_mount(
         config->timeout = entry->u.Mount.lease_time;
 
     /* map windows ERRORs to NTSTATUS */
-    status = map_mount_errors(entry->status);
+    status = map_mount_errors(entry->fs_error);
     if (status == STATUS_SUCCESS)
         *version = entry->version;
 out:

@@ -121,7 +121,7 @@ void unmarshal_nfs41_get_reparse(
     (void)memcpy(&len, *buf, sizeof(len));
     *buf += sizeof(len);
     if (len > cur->u.GetReparse.reparsebufferlen) {
-        cur->status = STATUS_BUFFER_TOO_SMALL;
+        cur->marshall_error = ERROR_INSUFFICIENT_BUFFER;
         return;
     }
     (void)memcpy(cur->u.GetReparse.reparsebuffer, *buf, len);
@@ -340,7 +340,7 @@ NTSTATUS nfs41_SetReparsePoint(
         goto out;
     }
 
-    status = map_reparse_errors(entry->status);
+    status = map_reparse_errors(entry->fs_error);
 out:
     if (entry) {
         nfs41_UpcallDestroy(entry);
@@ -451,7 +451,7 @@ NTSTATUS nfs41_GetReparsePoint(IN OUT PRX_CONTEXT RxContext)
         entry = NULL;
         goto out;
     }
-    status = map_reparse_errors(entry->status);
+    status = map_reparse_errors(entry->fs_error);
     if (status)
         goto out;
 

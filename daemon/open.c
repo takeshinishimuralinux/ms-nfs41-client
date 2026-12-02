@@ -512,12 +512,12 @@ static int map_disposition_2_nfsopen(
     bool_t persistent,
     enum opentype4 *restrict opentype,
     enum createmode4 *restrict createhowmode,
-    uint32_t *restrict last_error)
+    DWORD *restrict open_result)
 {
     int status = NO_ERROR;
     if (disposition == FILE_SUPERSEDE) {
         if (in_status == NFS4ERR_NOENT)           
-            *last_error = ERROR_FILE_NOT_FOUND;
+            *open_result = ERROR_FILE_NOT_FOUND;
         //remove and recreate the file
         *opentype = OPEN4_CREATE;
         if (persistent) *createhowmode = GUARDED4;
@@ -540,7 +540,7 @@ static int map_disposition_2_nfsopen(
         if (in_status == NFS4ERR_NOENT) {
             DPRINTF(1, ("creating new file\n"));
             *opentype = OPEN4_CREATE;
-            *last_error = ERROR_FILE_NOT_FOUND;
+            *open_result = ERROR_FILE_NOT_FOUND;
         } else {
             DPRINTF(1, ("opening existing file\n"));
             *opentype = OPEN4_NOCREATE;
@@ -552,7 +552,7 @@ static int map_disposition_2_nfsopen(
         *opentype = OPEN4_CREATE;
     } else if (disposition == FILE_OVERWRITE_IF) {
         if (in_status == NFS4ERR_NOENT)
-            *last_error = ERROR_FILE_NOT_FOUND;
+            *open_result = ERROR_FILE_NOT_FOUND;
         //truncate file
         *opentype = OPEN4_CREATE;
     }
@@ -967,9 +967,47 @@ void set_hiddensystemarchive_attrs(ULONG file_attrs, nfs41_open_state *state)
 }
 #endif /* WORKAROUND_FOR_FREEBSD_CREATIONFAILSWITHEPERM_BUGS_292283_293691 */
 
+static __forceinline
+DWORD open_create_information(
+    DWORD disposition,
+    DWORD open_result)
+{
+    switch (disposition) {
+        case FILE_SUPERSEDE:
+            if (open_result == ERROR_FILE_NOT_FOUND)
+                return FILE_CREATED;
+            else
+                return FILE_SUPERSEDED;
+        case FILE_CREATE:
+            return FILE_CREATED;
+        case FILE_OPEN:
+            return FILE_OPENED;
+        case FILE_OPEN_IF:
+            if (open_result == ERROR_FILE_NOT_FOUND)
+                return FILE_CREATED;
+            else
+                return FILE_OPENED;
+        case FILE_OVERWRITE:
+            return FILE_OVERWRITTEN;
+        case FILE_OVERWRITE_IF:
+            if (open_result == ERROR_FILE_NOT_FOUND)
+                return FILE_CREATED;
+            else
+                return FILE_OVERWRITTEN;
+        default:
+            eprintf("open_create_information(disposition=%ld,open_result=%ld): "
+                "unknown disposition, using FILE_OPENED\n",
+                (long)disposition,
+                (long)open_result);
+            return FILE_OPENED;
+    }
+    /* NOTREACHED */
+}
+
 static int handle_open(void *daemon_context, nfs41_upcall *upcall)
 {
     int status = 0;
+    DWORD open_result = ERROR_SUCCESS;
     open_upcall_args *args = &upcall->args.open;
     nfs41_open_state *state;
     nfs41_file_info info = { 0 };
@@ -1134,7 +1172,7 @@ static int handle_open(void *daemon_context, nfs41_upcall *upcall)
         if (status == NO_ERROR || status == ERROR_FILE_NOT_FOUND) {
             abs_path_copy(&args->symlink, &state->path);
             status = NO_ERROR;
-            upcall->last_error = ERROR_REPARSE;
+            args->reparse_required = TRUE;
             args->symlink_embedded = TRUE;
             args->symlinktarget_type =
                 NFS41_SYMLINKTARGET_FILESYSTEM_ABSOLUTE;
@@ -1224,7 +1262,7 @@ static int handle_open(void *daemon_context, nfs41_upcall *upcall)
                 } else {
                     symlink2ntpath(&args->symlink, &args->symlinktarget_type);
                     /* tell the driver to call RxPrepareToReparseSymbolicLink() */
-                    upcall->last_error = ERROR_REPARSE;
+                    args->reparse_required = TRUE;
                     args->symlink_embedded = FALSE;
                 }
                 goto out_free_state;
@@ -1426,7 +1464,7 @@ static int handle_open(void *daemon_context, nfs41_upcall *upcall)
             state->share_access & OPEN4_SHARE_ACCESS_WANT_DELEG_MASK;
         status = map_disposition_2_nfsopen(args->disposition, status,
             (state->session->flags & CREATE_SESSION4_FLAG_PERSIST),
-            &opentype, &createhowmode, &upcall->last_error);
+            &opentype, &createhowmode, &open_result);
         if (status)
             goto out_free_state;
 
@@ -1585,6 +1623,11 @@ out:
 #ifdef NFS41_DRIVER_ALLOW_CREATEFILE_ACLS
     free(create_nfs4_acl.aces);
 #endif /* NFS41_DRIVER_ALLOW_CREATEFILE_ACLS */
+    if (status == NO_ERROR) {
+        args->create_information = open_create_information(
+            args->disposition, open_result);
+    }
+
     return status;
 out_free_state:
     nfs41_open_state_deref(state);
@@ -1625,7 +1668,13 @@ static int marshall_open(
     if (status) goto out;
     status = safe_write(&buffer, length, &args->deleg_type, sizeof(args->deleg_type));
     if (status) goto out;
-    if (upcall->last_error == ERROR_REPARSE) {
+    status = safe_write(&buffer, length, &args->create_information,
+        sizeof(args->create_information));
+    if (status) goto out;
+    status = safe_write(&buffer, length, &args->reparse_required,
+        sizeof(args->reparse_required));
+    if (status) goto out;
+    if (args->reparse_required) {
         unsigned short len = (args->symlink.len + 1) * sizeof(WCHAR);
         int wc_len;
         status = safe_write(&buffer, length, &args->symlink_embedded, sizeof(BOOLEAN));

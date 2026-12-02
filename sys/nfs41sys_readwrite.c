@@ -296,7 +296,7 @@ NTSTATUS nfs41_Read(
         goto out;
     }
 
-    if (entry->status == NO_ERROR) {
+    if (entry->fs_error == NO_ERROR) {
 #ifdef ENABLE_TIMINGS
         InterlockedIncrement(&DevExt->timings.read.sops);
         InterlockedAdd64(&DevExt->timings.read.size, entry->u.ReadWrite.len);
@@ -304,7 +304,7 @@ NTSTATUS nfs41_Read(
         status = RxContext->CurrentIrp->IoStatus.Status = STATUS_SUCCESS;
         RxContext->IoStatusBlock.Information = entry->u.ReadWrite.buf_len;
     } else {
-        status = map_readwrite_errors(entry->status);
+        status = map_readwrite_errors(entry->fs_error);
         RxContext->CurrentIrp->IoStatus.Status = status;
         RxContext->IoStatusBlock.Information = 0;
     }
@@ -422,7 +422,7 @@ NTSTATUS nfs41_Write(
         goto out;
     }
 
-    if (entry->status == NO_ERROR) {
+    if (entry->fs_error == NO_ERROR) {
         //update cached file attributes
 #ifdef ENABLE_TIMINGS
         InterlockedIncrement(&DevExt->timings.write.sops);
@@ -432,7 +432,7 @@ NTSTATUS nfs41_Write(
         RxContext->IoStatusBlock.Information = entry->u.ReadWrite.buf_len;
         nfs41_fcb->changeattr = entry->changeattr;
     } else {
-        status = map_readwrite_errors(entry->status);
+        status = map_readwrite_errors(entry->fs_error);
         RxContext->CurrentIrp->IoStatus.Status = status;
         RxContext->IoStatusBlock.Information = 0;
     }

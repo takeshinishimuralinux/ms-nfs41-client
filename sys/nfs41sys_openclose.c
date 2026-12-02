@@ -370,7 +370,11 @@ NTSTATUS unmarshal_nfs41_open(
     *buf += sizeof(DWORD);
     UPDOWNCALL_MEMCPY(&cur->u.Open.deleg_type, *buf, sizeof(DWORD));
     *buf += sizeof(DWORD);
-    if (cur->errno == ERROR_REPARSE) {
+    UPDOWNCALL_MEMCPY(&cur->u.Open.create_information, *buf, sizeof(DWORD));
+    *buf += sizeof(DWORD);
+    UPDOWNCALL_MEMCPY(&cur->u.Open.reparse_required, *buf, sizeof(BOOLEAN));
+    *buf += sizeof(BOOLEAN);
+    if (cur->u.Open.reparse_required) {
         UPDOWNCALL_MEMCPY(&cur->u.Open.symlink_embedded, *buf, sizeof(BOOLEAN));
         *buf += sizeof(BOOLEAN);
         BYTE tmp_symlinktarget_type;
@@ -389,7 +393,7 @@ NTSTATUS unmarshal_nfs41_open(
                 "cannot allocate cur->u.Open.symlink.MaximumLength=%ld bytes "
                 "for cur->u.Open.symlink.Buffer\n",
                 (long)cur->u.Open.symlink.MaximumLength);
-            cur->status = STATUS_INSUFFICIENT_RESOURCES;
+            cur->marshall_error = ERROR_NOT_ENOUGH_MEMORY;
             status = STATUS_INSUFFICIENT_RESOURCES;
             goto out;
         }
@@ -571,29 +575,6 @@ NTSTATUS map_open_errors(
             "returning STATUS_INSUFFICIENT_RESOURCES\n",
             (long)status);
     case ERROR_OUTOFMEMORY:             return STATUS_INSUFFICIENT_RESOURCES;
-    }
-}
-
-static DWORD map_disposition_to_create_retval(
-    DWORD disposition,
-    DWORD errno)
-{
-    switch(disposition) {
-    case FILE_SUPERSEDE:
-        if (errno == ERROR_FILE_NOT_FOUND)  return FILE_CREATED;
-        else                                return FILE_SUPERSEDED;
-    case FILE_CREATE:                       return FILE_CREATED;
-    case FILE_OPEN:                         return FILE_OPENED;
-    case FILE_OPEN_IF:
-        if (errno == ERROR_FILE_NOT_FOUND)  return FILE_CREATED;
-        else                                return FILE_OPENED;
-    case FILE_OVERWRITE:                    return FILE_OVERWRITTEN;
-    case FILE_OVERWRITE_IF:
-        if (errno == ERROR_FILE_NOT_FOUND)  return FILE_CREATED;
-        else                                return FILE_OVERWRITTEN;
-    default:
-        print_error("unknown disposition %d\n", disposition);
-        return FILE_OPENED;
     }
 }
 
@@ -1056,7 +1037,7 @@ retry_on_link:
         entry->u.Open.EaMdl = NULL;
     }
 
-    if (entry->status == NO_ERROR && entry->errno == ERROR_REPARSE) {
+    if ((entry->fs_error == NO_ERROR) && entry->u.Open.reparse_required) {
         /* symbolic link handling. when attempting to open a symlink when the
          * FILE_OPEN_REPARSE_POINT flag is not set, replace the filename with
          * the symlink target's by calling RxPrepareToReparseSymbolicLink()
@@ -1160,7 +1141,7 @@ retry_on_link:
         goto out;
     }
 
-    status = map_open_errors(entry->status,
+    status = map_open_errors(entry->fs_error,
                 SrvOpen->pAlreadyPrefixedName->Length);
     if (status) {
 #ifdef DEBUG_OPEN
@@ -1382,7 +1363,7 @@ retry_on_link:
 #endif /* NFS41_DRIVER_ECP_SUPPORT */
 
     RxContext->Create.ReturnedCreateInformation =
-        map_disposition_to_create_retval(params->Disposition, entry->errno);
+        entry->u.Open.create_information;
 
     RxContext->pFobx->OffsetOfNextEaToReturn = 1;
     RxContext->CurrentIrp->IoStatus.Information =
@@ -1646,7 +1627,7 @@ NTSTATUS nfs41_CollapseOpen(
         goto out;
     }
 
-    status = map_close_errors(entry->status);
+    status = map_close_errors(entry->fs_error);
     if (status)
         goto out;
 
@@ -1772,7 +1753,7 @@ nfs41_CleanupFobx(
         goto out;
     }
 
-    status = map_close_errors(entry->status);
+    status = map_close_errors(entry->fs_error);
 
 out:
     if (entry) {
@@ -1851,7 +1832,7 @@ NTSTATUS nfs41_CloseSrvOpen(
     }
 
     /* map windows ERRORs to NTSTATUS */
-    status = map_close_errors(entry->status);
+    status = map_close_errors(entry->fs_error);
 
 out:
     if (entry) {

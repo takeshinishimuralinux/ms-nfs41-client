@@ -117,14 +117,14 @@ int upcall_parse(
      * |op->parse()| below)
      */
     upcall->opcode = 0;
-    upcall->status = 0;
-    upcall->last_error = 0;
+    upcall->marshall_error = 0;
+    upcall->fs_error = 0;
     upcall->root_ref = NULL;
     upcall->state_ref = NULL;
 
     if (!length) {
         eprintf("empty upcall\n");
-        upcall->status = status = 102;
+        upcall->marshall_error = status = 102;
         goto out;
     }
 
@@ -159,7 +159,7 @@ int upcall_parse(
     if (version != NFS41D_VERSION) {
         eprintf("received version %ld expecting version %ld\n",
             (long)version, (long)NFS41D_VERSION);
-        upcall->status = status = NFSCLIENTDAEMON_VERSION_MISMATCH;
+        upcall->marshall_error = status = NFSCLIENTDAEMON_VERSION_MISMATCH;
         goto out;
     }
     if (upcall_upcode >= g_upcall_op_table_size) {
@@ -232,7 +232,7 @@ int upcall_handle(
         goto out;
     }
 
-    upcall->status = op->handle(daemon_context, upcall);
+    upcall->fs_error = op->handle(daemon_context, upcall);
 out:
     return status;
 }
@@ -253,22 +253,22 @@ write_downcall:
     buffer = orig_buf;
     safe_write(&buffer, &length, &upcall->kxid, sizeof(upcall->kxid));
     safe_write(&buffer, &length, &upcall->opcode, sizeof(upcall->opcode));
-    safe_write(&buffer, &length, &upcall->status, sizeof(upcall->status));
-    safe_write(&buffer, &length, &upcall->last_error, sizeof(upcall->last_error));
+    safe_write(&buffer, &length, &upcall->marshall_error, sizeof(upcall->marshall_error));
+    safe_write(&buffer, &length, &upcall->fs_error, sizeof(upcall->fs_error));
 
-    if (upcall->status)
+    if (upcall->marshall_error)
         goto out;
 
     /* marshall the operation's results */
     op = g_upcall_op_table[upcall->opcode];
     if (op && op->marshall) {
-        if ((upcall->status = op->marshall(buffer, &length, upcall))) {
+        if ((upcall->marshall_error = op->marshall(buffer, &length, upcall))) {
             DPRINTF(0,
                 ("upcall_marshall: "
                 "marshall failed, op='%s' *length=%ld, status=0x%lx\n",
                 opcode2string(upcall->opcode),
                 (long)length,
-                (long)upcall->status));
+                (long)upcall->marshall_error));
             goto write_downcall;
         }
     }
@@ -280,16 +280,20 @@ void upcall_cancel(
     IN nfs41_upcall *upcall)
 {
     const nfs41_upcall_op *op = g_upcall_op_table[upcall->opcode];
-    if (op && op->cancel)
+    if ((op != NULL) && (op->cancel != NULL)) {
         op->cancel(upcall);
+    }
 }
 
 void upcall_cleanup(
     IN nfs41_upcall *upcall)
 {
     const nfs41_upcall_op *op = g_upcall_op_table[upcall->opcode];
-    if (op && op->cleanup && upcall->status != NFSCLIENTDAEMON_VERSION_MISMATCH)
+    if ((op != NULL) &&
+        (op->cleanup != NULL) &&
+        (upcall->marshall_error != NFSCLIENTDAEMON_VERSION_MISMATCH)) {
         op->cleanup(upcall);
+    }
 
     if (upcall->state_ref && upcall->state_ref != INVALID_HANDLE_VALUE) {
         nfs41_open_state_deref(upcall->state_ref);

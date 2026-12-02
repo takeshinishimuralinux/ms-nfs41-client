@@ -164,7 +164,7 @@ unsigned int nfsclientdaemon_worker_thread_main(void *args)
 
         status = upcall_parse(outbuf, (uint32_t)outbuf_len, &upcall);
         if (status) {
-            upcall.status = status;
+            upcall.marshall_error = status;
             goto write_downcall;
         }
 
@@ -189,9 +189,13 @@ unsigned int nfsclientdaemon_worker_thread_main(void *args)
         status = upcall_handle(&nfs41_dg, &upcall);
 
 write_downcall:
-        DPRINTF(1, ("writing downcall: kxid=%lld opcode='%s' status=%d "
-            "get_last_error=%d\n", upcall.kxid, opcode2string(upcall.opcode),
-            upcall.status, upcall.last_error));
+        DPRINTF(1,
+            ("writing downcall: "
+            "kxid=%lld opcode='%s' marshall_error=%d fs_error=%d\n",
+            upcall.kxid,
+            opcode2string(upcall.opcode),
+            upcall.marshall_error,
+            upcall.fs_error));
 
         upcall_marshall(&upcall, inbuf, UPCALL_BUF_SIZE, (uint32_t*)&inbuf_len);
 
@@ -209,11 +213,11 @@ write_downcall:
 
         DPRINTF(2,
             ("making a downcall: "
-            "kxid=%lld inbuf_len=%ld opcode='%s' status=%d\n",
+            "kxid=%lld inbuf_len=%ld opcode='%s' marshall_error=%d\n",
             upcall.kxid,
             (long)inbuf_len,
             opcode2string(upcall.opcode),
-            upcall.status));
+            upcall.marshall_error));
         success = DeviceIoControl(pipe, IOCTL_NFS41_WRITE,
             inbuf, inbuf_len,
             NULL, 0,
@@ -242,7 +246,7 @@ write_downcall:
                 pn);
             upcall_cancel(&upcall);
         }
-        if (upcall.status != NFSCLIENTDAEMON_VERSION_MISMATCH)
+        if (upcall.marshall_error != NFSCLIENTDAEMON_VERSION_MISMATCH)
             upcall_cleanup(&upcall);
     }
 

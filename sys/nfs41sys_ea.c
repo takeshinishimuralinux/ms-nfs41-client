@@ -185,7 +185,8 @@ void unmarshal_nfs41_eaget(
     *buf += sizeof(ULONG);
     UPDOWNCALL_MEMCPY(&cur->u.QueryEa.buf_len, *buf, sizeof(ULONG));
     *buf += sizeof(ULONG);
-    if (cur->u.QueryEa.Overflow != ERROR_INSUFFICIENT_BUFFER) {
+    if ((cur->fs_error == ERROR_SUCCESS) &&
+        (cur->u.QueryEa.Overflow != ERROR_INSUFFICIENT_BUFFER)) {
         UPDOWNCALL_MEMCPY(cur->u.QueryEa.buf, *buf, cur->u.QueryEa.buf_len);
         *buf += cur->u.QueryEa.buf_len;
     }
@@ -414,13 +415,13 @@ NTSTATUS nfs41_SetEaInformation(
         goto out;
     }
 #ifdef ENABLE_TIMINGS
-    if (entry->status == STATUS_SUCCESS) {
+    if (entry->fs_error == ERROR_SUCCESS) {
         InterlockedIncrement(&DevExt->timings.setexattr.sops);
         InterlockedAdd64(&DevExt->timings.setexattr.size,
             entry->u.SetEa.buf_len);
     }
 #endif
-    status = map_setea_error(entry->status);
+    status = map_setea_error(entry->fs_error);
     if (!status) {
         nfs41_fcb->changeattr = entry->changeattr;
         nfs41_fcb->mode = entry->u.SetEa.mode;
@@ -607,7 +608,7 @@ NTSTATUS nfs41_QueryEaInformation(
         goto out;
     }
 
-    if (entry->status == STATUS_SUCCESS) {
+    if (entry->fs_error == ERROR_SUCCESS) {
         switch (entry->u.QueryEa.Overflow) {
         case ERROR_INSUFFICIENT_BUFFER:
             status = STATUS_BUFFER_TOO_SMALL;
@@ -626,7 +627,7 @@ NTSTATUS nfs41_QueryEaInformation(
             entry->u.QueryEa.buf_len);
 #endif
     } else {
-        status = map_setea_error(entry->status);
+        status = map_setea_error(entry->fs_error);
     }
 out:
     if (entry) {

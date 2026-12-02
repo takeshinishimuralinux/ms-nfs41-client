@@ -259,17 +259,17 @@ static void unmarshal_nfs41_header(
     *buf += sizeof(tmp->kxid);
     UPDOWNCALL_MEMCPY(&tmp->opcode, *buf, sizeof(tmp->opcode));
     *buf += sizeof(tmp->opcode);
-    UPDOWNCALL_MEMCPY(&tmp->status, *buf, sizeof(tmp->status));
-    *buf += sizeof(tmp->status);
-    UPDOWNCALL_MEMCPY(&tmp->errno, *buf, sizeof(tmp->errno));
-    *buf += sizeof(tmp->errno);
+    UPDOWNCALL_MEMCPY(&tmp->marshall_error, *buf, sizeof(tmp->marshall_error));
+    *buf += sizeof(tmp->marshall_error);
+    UPDOWNCALL_MEMCPY(&tmp->fs_error, *buf, sizeof(tmp->fs_error));
+    *buf += sizeof(tmp->fs_error);
 #ifdef DEBUG_MARSHAL_HEADER
     DbgP("[downcall hdr] "
-        "kxid=%lld op='%s' status=0x%lx errno=%d\n",
+        "kxid=%lld op='%s' marshall_error=0x%lx fs_error=%lu\n",
         (long long)tmp->kxid,
         opcode2string(tmp->opcode),
-        (long)tmp->status,
-        tmp->errno);
+        (long)tmp->marshall_error,
+        tmp->fs_error);
 #endif
 }
 
@@ -287,13 +287,13 @@ void unmarshal_nfs41_attrget(
 
     if (copy_partial) {
         if (buf_len > *attr_len) {
-            cur->status = STATUS_BUFFER_OVERFLOW;
+            cur->marshall_error = ERROR_BUFFER_OVERFLOW;
             buf_len = *attr_len;
         }
     }
     else {
         if (buf_len > *attr_len) {
-            cur->status = STATUS_BUFFER_TOO_SMALL;
+            cur->marshall_error = ERROR_INSUFFICIENT_BUFFER;
             return;
         }
     }
@@ -621,6 +621,27 @@ void nfs41_UpcallDestroy(nfs41_updowncall_entry *entry)
     nfs41_upcall_free_updowncall_entry(entry);
 }
 
+static
+NTSTATUS map_marshall_error(DWORD error)
+{
+    switch (error) {
+    case ERROR_SUCCESS:             return STATUS_SUCCESS;
+    case ERROR_BUFFER_OVERFLOW:     return STATUS_BUFFER_OVERFLOW;
+    case ERROR_INSUFFICIENT_BUFFER: return STATUS_BUFFER_TOO_SMALL;
+    case ERROR_NOT_ENOUGH_MEMORY:
+    case ERROR_OUTOFMEMORY:         return STATUS_INSUFFICIENT_RESOURCES;
+    case ERROR_NOACCESS:            return STATUS_ACCESS_VIOLATION;
+    case ERROR_INVALID_PARAMETER:   return STATUS_INVALID_PARAMETER;
+    case ERROR_NOT_SUPPORTED:       return STATUS_NOT_SUPPORTED;
+    case ERROR_BAD_NET_RESP:        return STATUS_INVALID_NETWORK_RESPONSE;
+    default:
+        print_error("map_marshall_error: "
+            "failed to map Win32 error=%ld to NTSTATUS; "
+            "defaulting to STATUS_INVALID_NETWORK_RESPONSE\n",
+            (long)error);
+        return STATUS_INVALID_NETWORK_RESPONSE;
+    }
+}
 
 NTSTATUS nfs41_UpcallWaitForReply(
     IN PNFS41_DEVICE_EXTENSION restrict DevExt,
@@ -731,6 +752,11 @@ retry_wait:
     }
     nfs41_RemoveEntry(DevExt->downcalllist.lock, entry);
 
+    if ((status == STATUS_SUCCESS) &&
+        (entry->marshall_error != ERROR_SUCCESS)) {
+        status = map_marshall_error(entry->marshall_error);
+    }
+
 out:
     FsRtlExitFileSystem();
 
@@ -768,7 +794,7 @@ process_upcall:
             entry->state = NFS41_WAITING_FOR_DOWNCALL;
         ExReleaseFastMutexUnsafe(&entry->lock);
         if (status) {
-            entry->status = status;
+            entry->marshall_error = RtlNtStatusToDosError(status);
             (void)KeSetEvent(&entry->cond, IO_NFS41FS_INCREMENT, FALSE);
             *informationtoreturn = 0;
         } else
@@ -930,11 +956,11 @@ NTSTATUS nfs41_downcall(
         goto out_free;
     }
     cur->state = NFS41_DONE_PROCESSING;
-    cur->status = header_tmp.status;
-    cur->errno = header_tmp.errno;
+    cur->marshall_error = header_tmp.marshall_error;
+    cur->fs_error = header_tmp.fs_error;
     status = STATUS_SUCCESS;
 
-    if (!header_tmp.status) {
+    if (!header_tmp.marshall_error) {
         switch (header_tmp.opcode) {
         case NFS41_SYSOP_MOUNT:
             unmarshal_nfs41_mount(cur, &inbuf);
@@ -1018,14 +1044,14 @@ NTSTATUS nfs41_downcall(
             (bytesread_from_inbuf != inbuf_len)) {
             print_error("nfs41_downcall: ASSERT: '%s' (kxid=%lld): "
                 "(inbuf(=0x%p)-inbuf_orig(=0x%p))(=%ld) != inbuf_len(=%ld), "
-                "cur->status=%d\n",
+                "cur->fs_error=%d\n",
                 opcode2string(header_tmp.opcode),
                 (long long)cur->kxid,
                 inbuf,
                 inbuf_orig,
                 (long)bytesread_from_inbuf,
                 (long)inbuf_len,
-                cur->status);
+                cur->fs_error);
             status = STATUS_BUFFER_OVERFLOW;
         }
     }
@@ -1034,7 +1060,7 @@ NTSTATUS nfs41_downcall(
         switch (cur->opcode) {
             case NFS41_SYSOP_WRITE:
             case NFS41_SYSOP_READ:
-                if (cur->status == STATUS_SUCCESS) {
+                if (cur->fs_error == ERROR_SUCCESS) {
                     cur->u.ReadWrite.rxcontext->StoredStatus =
                         STATUS_SUCCESS;
                     cur->u.ReadWrite.rxcontext->InformationToReturn =
@@ -1047,7 +1073,7 @@ NTSTATUS nfs41_downcall(
                     }
                 } else {
                     cur->u.ReadWrite.rxcontext->StoredStatus =
-                        map_readwrite_errors(cur->status);
+                        map_readwrite_errors(cur->fs_error);
                     cur->u.ReadWrite.rxcontext->InformationToReturn = 0;
                 }
                 nfs41_RemoveEntry(DevExt->downcalllist.lock, cur);

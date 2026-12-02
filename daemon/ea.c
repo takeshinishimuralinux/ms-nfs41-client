@@ -836,8 +836,19 @@ static int marshall_getexattr(
     if (status) goto out;
     status = safe_write(&buffer, length, &args->buf_len, sizeof(args->buf_len));
     if (status) goto out;
-    if (args->overflow == ERROR_INSUFFICIENT_BUFFER)
+
+    /*
+     * Always return |overflow| and |buf_len|. A normal filesystem error
+     * has no EA data payload, but the fixed fields remain available to
+     * the driver
+     *
+     * FIXME: Explicitly init |args->overflow|
+     */
+    if ((upcall->fs_error != ERROR_SUCCESS) ||
+        (args->overflow == ERROR_INSUFFICIENT_BUFFER)) {
         goto out;
+    }
+
     status = safe_write(&buffer, length, args->buf, args->buf_len);
     if (status) goto out;
 out:

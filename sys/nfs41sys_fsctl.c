@@ -226,7 +226,7 @@ NTSTATUS nfs41_QueryAllocatedRanges(
         goto out;
     }
 
-    if (entry->status == NO_ERROR) {
+    if (entry->fs_error == NO_ERROR) {
         DbgP("nfs41_QueryAllocatedRanges: SUCCESS\n");
 
         if (entry->u.QueryAllocatedRanges.buffer_overflow) {
@@ -247,9 +247,10 @@ NTSTATUS nfs41_QueryAllocatedRanges(
     }
     else {
         DbgP("nfs41_QueryAllocatedRanges: "
-            "FAILURE, entry->status=0x%lx\n", entry->status);
+            "FAILURE, entry->fs_error=0x%lx\n",
+            entry->fs_error);
 
-        status = map_setfile_error(entry->status);
+        status = map_setfile_error(entry->fs_error);
 
         RxContext->CurrentIrp->IoStatus.Status = status;
         RxContext->IoStatusBlock.Information = 0;
@@ -557,15 +558,16 @@ NTSTATUS nfs41_SetZeroData(
         goto out;
     }
 
-    if (!entry->status) {
+    if (entry->fs_error == NO_ERROR) {
         DbgP("nfs41_SetZeroData: SUCCESS\n");
         RxContext->CurrentIrp->IoStatus.Status = STATUS_SUCCESS;
         RxContext->IoStatusBlock.Information = 0;
     }
     else {
         DbgP("nfs41_SetZeroData: "
-            "FAILURE, entry->status=0x%lx\n", entry->status);
-        status = map_setfile_error(entry->status);
+            "FAILURE, entry->fs_error=0x%lx\n",
+            entry->fs_error);
+        status = map_setfile_error(entry->fs_error);
         RxContext->CurrentIrp->IoStatus.Status = status;
         RxContext->IoStatusBlock.Information = 0;
     }
@@ -883,7 +885,7 @@ NTSTATUS nfs41_DuplicateData(
         goto out;
     }
 
-    if (entry->status == 0) {
+    if (entry->fs_error == 0) {
         PFCB pFcb = (PFCB)RxContext->pFcb;
         PNFS41_FCB nfs41_fcb = NFS41GetFcbExtension(RxContext->pFcb);
         LONGLONG file_size;
@@ -929,8 +931,9 @@ NTSTATUS nfs41_DuplicateData(
     }
     else {
         DbgP("nfs41_DuplicateData: "
-            "FAILURE, entry->status=0x%lx\n", entry->status);
-        status = map_setfile_error(entry->status);
+            "FAILURE, entry->fs_error=0x%lx\n",
+            entry->fs_error);
+        status = map_setfile_error(entry->fs_error);
         RxContext->CurrentIrp->IoStatus.Status = status;
         RxContext->IoStatusBlock.Information = 0;
     }
@@ -1493,7 +1496,7 @@ NTSTATUS nfs41_OffloadWrite(
         goto out;
     }
 
-    if (!entry->status) {
+    if (entry->fs_error == NO_ERROR) {
         DbgP("nfs41_OffloadWrite: SUCCESS\n");
 
         owo->Size = sizeof(FSCTL_OFFLOAD_READ_OUTPUT);
@@ -1505,8 +1508,9 @@ NTSTATUS nfs41_OffloadWrite(
     }
     else {
         DbgP("nfs41_OffloadWrite: "
-            "FAILURE, entry->status=0x%lx\n", entry->status);
-        status = map_setfile_error(entry->status);
+            "FAILURE, entry->fs_error=0x%lx\n",
+            entry->fs_error);
+        status = map_setfile_error(entry->fs_error);
         RxContext->CurrentIrp->IoStatus.Status = status;
         RxContext->IoStatusBlock.Information = 0;
     }
@@ -1653,7 +1657,7 @@ NTSTATUS nfs41_QueryIdmapInfo(
         goto out;
     }
 
-    if (entry->status == NO_ERROR) {
+    if (entry->fs_error == NO_ERROR) {
         DbgP("nfs41_QueryIdmapInfo: SUCCESS\n");
 
         if (entry->u.QueryIdmapInfo.buffer_overflow) {
@@ -1673,10 +1677,10 @@ NTSTATUS nfs41_QueryIdmapInfo(
         }
     }
     else {
-        DbgP("nfs41_QueryIdmapInfo: FAILURE, entry->status=0x%lx\n",
-            entry->status);
+        DbgP("nfs41_QueryIdmapInfo: FAILURE, entry->fs_error=0x%lx\n",
+            entry->fs_error);
 
-        status = map_setfile_error(entry->status);
+        status = map_setfile_error(entry->fs_error);
 
         RxContext->CurrentIrp->IoStatus.Status = status;
         RxContext->IoStatusBlock.Information = 0;
@@ -1898,8 +1902,8 @@ NTSTATUS nfs41_QueryDelegationInfo(
         goto out;
     }
 
-    if (entry->status != NO_ERROR) {
-        status = map_fsctl_deleg_error(entry->status);
+    if (entry->fs_error != NO_ERROR) {
+        status = map_fsctl_deleg_error(entry->fs_error);
         RxContext->CurrentIrp->IoStatus.Status = status;
         goto out;
     }
@@ -2011,8 +2015,8 @@ static NTSTATUS nfs41_RequestDelegation(
         goto out;
     }
 
-    if (entry->status != NO_ERROR) {
-        status = map_fsctl_deleg_error(entry->status);
+    if (entry->fs_error != NO_ERROR) {
+        status = map_fsctl_deleg_error(entry->fs_error);
         RxContext->CurrentIrp->IoStatus.Status = status;
         goto out;
     }
@@ -2071,8 +2075,8 @@ static NTSTATUS nfs41_ReturnDelegation(
         goto out;
     }
 
-    if (entry->status != NO_ERROR) {
-        status = map_fsctl_deleg_error(entry->status);
+    if (entry->fs_error != NO_ERROR) {
+        status = map_fsctl_deleg_error(entry->fs_error);
         RxContext->CurrentIrp->IoStatus.Status = status;
         goto out;
     }

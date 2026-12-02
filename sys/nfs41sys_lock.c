@@ -358,7 +358,7 @@ NTSTATUS nfs41_Lock(
         goto out;
     }
 
-    status = map_lock_errors(entry->status);
+    status = map_lock_errors(entry->fs_error);
     RxContext->CurrentIrp->IoStatus.Status = status;
 
 out:
@@ -502,7 +502,7 @@ NTSTATUS nfs41_Unlock(
         goto out;
     }
 
-    status = map_lock_errors(entry->status);
+    status = map_lock_errors(entry->fs_error);
     RxContext->CurrentIrp->IoStatus.Status = status;
 out:
     if (entry) {

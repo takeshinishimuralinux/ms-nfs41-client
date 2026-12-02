@@ -31,6 +31,15 @@
 #define UFIELD_OFFSET(type, field)      ((ULONG)(LONG_PTR)&(((type *)0)->field))
 #endif /* !UFIELD_OFFSET */
 
+#ifndef FILE_SUPERSEDED
+#define FILE_SUPERSEDED                         0x00000000
+#define FILE_OPENED                             0x00000001
+#define FILE_CREATED                            0x00000002
+#define FILE_OVERWRITTEN                        0x00000003
+#define FILE_EXISTS                             0x00000004
+#define FILE_DOES_NOT_EXIST                     0x00000005
+#endif /* !FILE_SUPERSEDED */
+
 #define FILE_DIRECTORY_FILE                     0x00000001
 #define FILE_WRITE_THROUGH                      0x00000002
 #define FILE_SEQUENTIAL_ONLY                    0x00000004

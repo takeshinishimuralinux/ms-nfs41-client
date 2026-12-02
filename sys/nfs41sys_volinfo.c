@@ -417,14 +417,14 @@ NTSTATUS nfs41_QueryVolumeInformation(
         goto out;
     }
 
-    if (entry->status == STATUS_BUFFER_OVERFLOW) {
+    if (entry->fs_error == ERROR_BUFFER_OVERFLOW) {
         /*
          * Supplied buffer was too small, so we copied only part of
          * the data into the buffer
          */
         status = STATUS_BUFFER_OVERFLOW;
     }
-    else if (entry->status == STATUS_SUCCESS) {
+    else if (entry->fs_error == ERROR_SUCCESS) {
 #ifdef ENABLE_TIMINGS
         InterlockedIncrement(&DevExt->timings.volume.sops);
         InterlockedAdd64(&DevExt->timings.volume.size, entry->u.Volume.buf_len);
@@ -440,7 +440,7 @@ NTSTATUS nfs41_QueryVolumeInformation(
 #endif /* NFS41_DRIVER_VOLUME_QUERY_CACHE */
         status = STATUS_SUCCESS;
     } else {
-        status = map_volume_errors(entry->status);
+        status = map_volume_errors(entry->fs_error);
     }
 out:
     if (entry) {

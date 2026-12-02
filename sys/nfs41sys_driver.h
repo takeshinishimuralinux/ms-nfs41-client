@@ -167,9 +167,8 @@ typedef enum _nfs41_updowncall_state {
 typedef struct _updowncall_entry_header {
     KXID kxid;
     nfs41_opcodes opcode;
-    NTSTATUS status;
-#undef errno
-    DWORD errno;
+    DWORD marshall_error;
+    DWORD fs_error;
 } updowncall_entry_header;
 
 typedef struct _updowncall_entry {
@@ -260,6 +259,8 @@ typedef struct _updowncall_entry {
             HANDLE fobx;
             DWORD want_deleg;
             DWORD deleg_type;
+            DWORD create_information;
+            BOOLEAN reparse_required;
             BOOLEAN symlink_embedded;
             nfs41_sysop_open_symlinktarget_type symlinktarget_type;
             PMDL EaMdl;
