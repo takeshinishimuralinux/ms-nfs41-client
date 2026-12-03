@@ -163,14 +163,21 @@ NTSTATUS unmarshal_nfs41_dirquery(
     DbgP("unmarshal_nfs41_dirquery: reply size %d\n", buf_len);
 #endif
     *buf += sizeof(ULONG);
-    (void)nfs41_UnmapLockedKernelPagesInNfsDaemonAddressSpace(
-        cur->u.QueryFile.mdl_buf,
-        cur->u.QueryFile.mdl);
     if (buf_len > cur->u.QueryFile.buf_len)
         cur->marshall_error = ERROR_INSUFFICIENT_BUFFER;
     cur->u.QueryFile.buf_len = buf_len;
 
     return status;
+}
+
+void unmapdaemonresources_nfs41_dirquery(
+    nfs41_updowncall_entry *restrict cur)
+{
+    if (cur->u.QueryFile.mdl) {
+        (void)nfs41_UnmapLockedKernelPagesInNfsDaemonAddressSpace(
+            cur->u.QueryFile.mdl_buf,
+            cur->u.QueryFile.mdl);
+    }
 }
 
 void print_debug_filedirquery_header(

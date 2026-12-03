@@ -181,6 +181,8 @@ typedef NTSTATUS (*nfs41_sysop_marshal_fn)(
 typedef NTSTATUS (*nfs41_sysop_unmarshal_fn)(
     struct _updowncall_entry *restrict entry,
     const unsigned char *restrict *restrict buf);
+typedef void (*nfs41_sysop_unmapdaemonresources_fn)(
+    struct _updowncall_entry *restrict entry);
 
 typedef struct _updowncall_entry {
     DWORD version;
@@ -192,6 +194,7 @@ typedef struct _updowncall_entry {
      */
     nfs41_sysop_marshal_fn      marshal;
     nfs41_sysop_unmarshal_fn    unmarshal;
+    nfs41_sysop_unmapdaemonresources_fn unmapdaemonresources;
 
     volatile LONG timeout_secs;
     nfs41_updowncall_state state;
@@ -803,6 +806,8 @@ NTSTATUS marshal_nfs41_dirquery(
 NTSTATUS unmarshal_nfs41_dirquery(
     nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf);
+void unmapdaemonresources_nfs41_dirquery(
+    nfs41_updowncall_entry *restrict cur);
 void print_debug_filedirquery_header(
     PRX_CONTEXT RxContext);
 NTSTATUS check_nfs41_dirquery_args(
@@ -859,6 +864,8 @@ NTSTATUS marshal_nfs41_queryallocatedranges(
 NTSTATUS unmarshal_nfs41_queryallocatedranges(
     nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf);
+void unmapdaemonresources_nfs41_queryallocatedranges(
+    nfs41_updowncall_entry *restrict cur);
 NTSTATUS marshal_nfs41_setzerodata(
     nfs41_updowncall_entry *restrict entry,
     unsigned char *restrict buf,
@@ -886,6 +893,8 @@ NTSTATUS marshal_nfs41_queryidmapinfo(
 NTSTATUS unmarshal_nfs41_queryidmapinfo(
     nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf);
+void unmapdaemonresources_nfs41_queryidmapinfo(
+    nfs41_updowncall_entry *restrict cur);
 NTSTATUS marshal_nfs41_querydelegationinfo(
     nfs41_updowncall_entry *restrict entry,
     unsigned char *restrict buf,
@@ -1022,6 +1031,8 @@ NTSTATUS marshal_nfs41_close(
 NTSTATUS unmarshal_nfs41_open(
     nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf);
+void unmapdaemonresources_nfs41_open(
+    nfs41_updowncall_entry *restrict cur);
 NTSTATUS nfs41_AreFilesAliased(
     PFCB a,
     PFCB b);
@@ -1057,6 +1068,8 @@ NTSTATUS marshal_nfs41_rw(
 NTSTATUS unmarshal_nfs41_rw(
     nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf);
+void unmapdaemonresources_nfs41_rw(
+    nfs41_updowncall_entry *restrict cur);
 NTSTATUS nfs41_Read(
     IN OUT PRX_CONTEXT RxContext);
 NTSTATUS nfs41_Write(

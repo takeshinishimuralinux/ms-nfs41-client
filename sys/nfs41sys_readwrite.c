@@ -181,19 +181,24 @@ NTSTATUS unmarshal_nfs41_rw(
     DbgP("unmarshal_nfs41_rw: returned len=%lu changeattr=%llu\n",
         cur->u.ReadWrite.buf_len, cur->changeattr);
 #endif
-#if 1
-    /*
-     * 08/27/2010: it looks like we really don't need to call
-     * MmUnmapLockedPages() eventhough we called
-     * MmMapLockedPagesSpecifyCache() as the MDL passed to us
-     * is already locked.
-     */
-    (void)nfs41_UnmapLockedKernelPagesInNfsDaemonAddressSpace(
-        cur->u.ReadWrite.buf,
-        cur->u.ReadWrite.MdlAddress);
-    cur->u.ReadWrite.buf = NULL;
-#endif
     return status;
+}
+
+void unmapdaemonresources_nfs41_rw(
+    nfs41_updowncall_entry *restrict cur)
+{
+    if (cur->u.ReadWrite.buf) {
+        /*
+         * 08/27/2010: it looks like we really don't need to call
+         * MmUnmapLockedPages() eventhough we called
+         * MmMapLockedPagesSpecifyCache() as the MDL passed to us
+         * is already locked.
+         */
+        (void)nfs41_UnmapLockedKernelPagesInNfsDaemonAddressSpace(
+            cur->u.ReadWrite.buf,
+            cur->u.ReadWrite.MdlAddress);
+        cur->u.ReadWrite.buf = NULL;
+    }
 }
 
 NTSTATUS map_readwrite_errors(

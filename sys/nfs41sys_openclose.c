@@ -338,11 +338,6 @@ NTSTATUS unmarshal_nfs41_open(
 {
     NTSTATUS status = STATUS_SUCCESS;
 
-    if (cur->u.Open.EaBuffer) {
-        (void)nfs41_UnmapLockedKernelPagesInNfsDaemonAddressSpace(
-            cur->u.Open.EaBuffer, cur->u.Open.EaMdl);
-        cur->u.Open.EaBuffer = NULL;
-    }
 
     UPDOWNCALL_MEMCPY(&cur->u.Open.binfo, *buf, sizeof(FILE_BASIC_INFORMATION));
     *buf += sizeof(FILE_BASIC_INFORMATION);
@@ -427,6 +422,19 @@ NTSTATUS unmarshal_nfs41_open(
 #endif /* DEBUG_MARSHAL_DETAIL */
 out:
     return status;
+}
+
+void unmapdaemonresources_nfs41_open(
+    nfs41_updowncall_entry *restrict cur)
+{
+    if (cur->u.Open.EaMdl) {
+        (void)nfs41_UnmapLockedKernelPagesInNfsDaemonAddressSpace(
+            cur->u.Open.EaBuffer, cur->u.Open.EaMdl);
+        (void)nfs41_UnlockKernelPages(cur->u.Open.EaMdl);
+        IoFreeMdl(cur->u.Open.EaMdl);
+        cur->u.Open.EaBuffer = NULL;
+        cur->u.Open.EaMdl = NULL;
+    }
 }
 
 NTSTATUS nfs41_AreFilesAliased(

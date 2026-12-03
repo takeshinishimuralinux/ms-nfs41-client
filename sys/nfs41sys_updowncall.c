@@ -428,22 +428,27 @@ NTSTATUS nfs41_UpcallCreate(
     case NFS41_SYSOP_SET_DAEMON_DEBUGLEVEL:
         entry->marshal = marshal_nfs41_set_daemon_debuglevel;
         entry->unmarshal = NULL;
+        entry->unmapdaemonresources = NULL;
         break;
     case NFS41_SYSOP_SHUTDOWN:
         entry->marshal = marshal_nfs41_shutdown;
         entry->unmarshal = NULL;
+        entry->unmapdaemonresources = NULL;
         break;
     case NFS41_SYSOP_MOUNT:
         entry->marshal = marshal_nfs41_mount;
         entry->unmarshal = unmarshal_nfs41_mount;
+        entry->unmapdaemonresources = NULL;
         break;
     case NFS41_SYSOP_UNMOUNT:
         entry->marshal = marshal_nfs41_unmount;
         entry->unmarshal = NULL;
+        entry->unmapdaemonresources = NULL;
         break;
     case NFS41_SYSOP_OPEN:
         entry->marshal = marshal_nfs41_open;
         entry->unmarshal = unmarshal_nfs41_open;
+        entry->unmapdaemonresources = unmapdaemonresources_nfs41_open;
         entry->u.Open.EaBuffer = NULL;
         entry->u.Open.EaMdl = NULL;
         break;
@@ -454,34 +459,41 @@ NTSTATUS nfs41_UpcallCreate(
     case NFS41_SYSOP_CLEANUP_FOBX:
         entry->marshal = marshal_nfs41_cleanup_fobx;
         entry->unmarshal = NULL;
+        entry->unmapdaemonresources = NULL;
         break;
     case NFS41_SYSOP_CLOSE:
         entry->marshal = marshal_nfs41_close;
         entry->unmarshal = NULL;
+        entry->unmapdaemonresources = NULL;
         break;
     case NFS41_SYSOP_READ:
     case NFS41_SYSOP_WRITE:
         entry->marshal = marshal_nfs41_rw;
         entry->unmarshal = unmarshal_nfs41_rw;
+        entry->unmapdaemonresources = unmapdaemonresources_nfs41_rw;
         entry->u.ReadWrite.buf = NULL;
         break;
     case NFS41_SYSOP_LOCK:
         entry->marshal = marshal_nfs41_lock;
         entry->unmarshal = NULL;
+        entry->unmapdaemonresources = NULL;
         break;
     case NFS41_SYSOP_UNLOCK:
         entry->marshal = marshal_nfs41_unlock;
         entry->unmarshal = NULL;
+        entry->unmapdaemonresources = NULL;
         break;
     case NFS41_SYSOP_DIR_QUERY:
         entry->marshal = marshal_nfs41_dirquery;
         entry->unmarshal = unmarshal_nfs41_dirquery;
+        entry->unmapdaemonresources = unmapdaemonresources_nfs41_dirquery;
         entry->u.QueryFile.mdl_buf = NULL;
         entry->u.QueryFile.mdl = NULL;
         break;
     case NFS41_SYSOP_FILE_QUERY:
         entry->marshal = marshal_nfs41_filequery;
         entry->unmarshal = unmarshal_nfs41_getattr;
+        entry->unmapdaemonresources = NULL;
         break;
     case NFS41_SYSOP_FILE_SET:
     case NFS41_SYSOP_FILE_SET_AT_CLEANUP:
@@ -491,18 +503,22 @@ NTSTATUS nfs41_UpcallCreate(
     case NFS41_SYSOP_EA_SET:
         entry->marshal = marshal_nfs41_easet;
         entry->unmarshal = unmarshal_nfs41_easet;
+        entry->unmapdaemonresources = NULL;
         break;
     case NFS41_SYSOP_EA_GET:
         entry->marshal = marshal_nfs41_eaget;
         entry->unmarshal = unmarshal_nfs41_eaget;
+        entry->unmapdaemonresources = NULL;
         break;
     case NFS41_SYSOP_REPARSE_GET:
         entry->marshal = marshal_nfs41_reparse_get;
         entry->unmarshal = unmarshal_nfs41_get_reparse;
+        entry->unmapdaemonresources = NULL;
         break;
     case NFS41_SYSOP_REPARSE_SET:
         entry->marshal = marshal_nfs41_reparse_set;
         entry->unmarshal = unmarshal_nfs41_set_reparse;
+        entry->unmapdaemonresources = NULL;
         break;
     case NFS41_SYSOP_VOLUME_QUERY:
         entry->marshal = marshal_nfs41_volume;
@@ -511,46 +527,56 @@ NTSTATUS nfs41_UpcallCreate(
     case NFS41_SYSOP_ACL_QUERY:
         entry->marshal = marshal_nfs41_getacl;
         entry->unmarshal = unmarshal_nfs41_getacl;
+        entry->unmapdaemonresources = NULL;
         break;
     case NFS41_SYSOP_ACL_SET:
         entry->marshal = marshal_nfs41_setacl;
         entry->unmarshal = unmarshal_nfs41_setacl;
+        entry->unmapdaemonresources = NULL;
         break;
     case NFS41_SYSOP_FSCTL_QUERYALLOCATEDRANGES:
         entry->marshal = marshal_nfs41_queryallocatedranges;
         entry->unmarshal = unmarshal_nfs41_queryallocatedranges;
+        entry->unmapdaemonresources = unmapdaemonresources_nfs41_queryallocatedranges;
         entry->u.QueryAllocatedRanges.Buffer = NULL;
         entry->u.QueryAllocatedRanges.BufferMdl = NULL;
         break;
     case NFS41_SYSOP_FSCTL_SET_ZERO_DATA:
         entry->marshal = marshal_nfs41_setzerodata;
         entry->unmarshal = unmarshal_nfs41_setzerodata;
+        entry->unmapdaemonresources = NULL;
         break;
     case NFS41_SYSOP_FSCTL_DUPLICATE_DATA:
     case NFS41_SYSOP_FSCTL_OFFLOAD_DATACOPY:
         entry->marshal = marshal_nfs41_duplicatedata;
         entry->unmarshal = unmarshal_nfs41_duplicatedata;
+        entry->unmapdaemonresources = NULL;
         break;
     case NFS41_SYSOP_FSCTL_QUERY_IDMAP_INFO:
         entry->marshal = marshal_nfs41_queryidmapinfo;
         entry->unmarshal = unmarshal_nfs41_queryidmapinfo;
+        entry->unmapdaemonresources = unmapdaemonresources_nfs41_queryidmapinfo;
         entry->u.QueryIdmapInfo.Buffer = NULL;
         entry->u.QueryIdmapInfo.BufferMdl = NULL;
         break;
     case NFS41_SYSOP_FSCTL_QUERY_DELEGATION_INFO:
         entry->marshal = marshal_nfs41_querydelegationinfo;
         entry->unmarshal = unmarshal_nfs41_querydelegationinfo;
+        entry->unmapdaemonresources = NULL;
         break;
     case NFS41_SYSOP_FSCTL_REQUEST_DELEGATION:
         entry->marshal = marshal_nfs41_requestdelegation;
         entry->unmarshal = unmarshal_nfs41_requestdelegation;
+        entry->unmapdaemonresources = NULL;
         break;
     case NFS41_SYSOP_FSCTL_RETURN_DELEGATION:
         entry->marshal = marshal_nfs41_returndelegationinfo;
         entry->unmarshal = NULL;
         break;
     default:
-        print_error("nfs41_UpcallCreate: invalid opcode=%d\n", (int)opcode);
+        print_error("nfs41_UpcallCreate: "
+            "invalid opcode=%d\n",
+            (int)opcode);
         status = STATUS_INVALID_PARAMETER;
         nfs41_upcall_free_updowncall_entry(entry);
         entry = NULL;
@@ -898,60 +924,10 @@ NTSTATUS nfs41_downcall(
         DbgP("nfs41_downcall: "
             "Nobody is waiting for this request (kxid=%lld)!\n",
             (long long)cur->kxid);
+        if (cur->unmapdaemonresources != NULL) {
+            cur->unmapdaemonresources(cur);
+        }
         switch(cur->opcode) {
-        case NFS41_SYSOP_WRITE:
-        case NFS41_SYSOP_READ:
-            if (cur->u.ReadWrite.buf) {
-                (void)nfs41_UnmapLockedKernelPagesInNfsDaemonAddressSpace(
-                    cur->u.ReadWrite.buf,
-                    cur->u.ReadWrite.MdlAddress);
-                cur->u.ReadWrite.buf = NULL;
-            }
-            break;
-        case NFS41_SYSOP_DIR_QUERY:
-            if (cur->u.QueryFile.mdl) {
-                (void)nfs41_UnmapLockedKernelPagesInNfsDaemonAddressSpace(
-                    cur->u.QueryFile.mdl_buf,
-                    cur->u.QueryFile.mdl);
-                cur->u.QueryFile.mdl_buf = NULL;
-                cur->u.QueryFile.mdl = NULL;
-            }
-            break;
-        case NFS41_SYSOP_OPEN:
-            if (cur->u.Open.EaMdl) {
-                (void)nfs41_UnmapLockedKernelPagesInNfsDaemonAddressSpace(
-                    cur->u.Open.EaBuffer,
-                    cur->u.Open.EaMdl);
-                (void)nfs41_UnlockKernelPages(cur->u.Open.EaMdl);
-                IoFreeMdl(cur->u.Open.EaMdl);
-                cur->u.Open.EaBuffer = NULL;
-                cur->u.Open.EaMdl = NULL;
-            }
-            break;
-        case NFS41_SYSOP_FSCTL_QUERYALLOCATEDRANGES:
-            if (cur->u.QueryAllocatedRanges.BufferMdl) {
-                (void)nfs41_UnmapLockedKernelPagesInNfsDaemonAddressSpace(
-                    cur->u.QueryAllocatedRanges.Buffer,
-                    cur->u.QueryAllocatedRanges.BufferMdl);
-                (void)nfs41_UnlockKernelPages(
-                    cur->u.QueryAllocatedRanges.BufferMdl);
-                IoFreeMdl(cur->u.QueryAllocatedRanges.BufferMdl);
-                cur->u.QueryAllocatedRanges.Buffer = NULL;
-                cur->u.QueryAllocatedRanges.BufferMdl = NULL;
-            }
-            break;
-        case NFS41_SYSOP_FSCTL_QUERY_IDMAP_INFO:
-            if (cur->u.QueryIdmapInfo.BufferMdl) {
-                (void)nfs41_UnmapLockedKernelPagesInNfsDaemonAddressSpace(
-                    cur->u.QueryIdmapInfo.Buffer,
-                    cur->u.QueryIdmapInfo.BufferMdl);
-                (void)nfs41_UnlockKernelPages(
-                    cur->u.QueryIdmapInfo.BufferMdl);
-                IoFreeMdl(cur->u.QueryIdmapInfo.BufferMdl);
-                cur->u.QueryIdmapInfo.Buffer = NULL;
-                cur->u.QueryIdmapInfo.BufferMdl = NULL;
-            }
-            break;
 #ifdef NFS41_DRIVER_MARK_OVERWRITTEN_LINKRENAME_DST_PATH_SRVOPEN_AS_STALE
         case NFS41_SYSOP_FILE_SET:
         case NFS41_SYSOP_FILE_SET_AT_CLEANUP:
@@ -1008,6 +984,10 @@ NTSTATUS nfs41_downcall(
                 cur->fs_error);
             status = STATUS_BUFFER_OVERFLOW;
         }
+    }
+
+    if (cur->unmapdaemonresources != NULL) {
+        cur->unmapdaemonresources(cur);
     }
 
     ExReleaseFastMutexUnsafe(&cur->lock);

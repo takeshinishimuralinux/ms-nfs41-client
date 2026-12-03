@@ -258,13 +258,6 @@ NTSTATUS nfs41_QueryAllocatedRanges(
 
 out:
     if (entry) {
-        if (entry->u.QueryAllocatedRanges.BufferMdl) {
-            (void)nfs41_UnlockKernelPages(
-                entry->u.QueryAllocatedRanges.BufferMdl);
-            IoFreeMdl(entry->u.QueryAllocatedRanges.BufferMdl);
-            entry->u.QueryAllocatedRanges.BufferMdl = NULL;
-        }
-
         nfs41_UpcallDestroy(entry);
     }
 
@@ -347,13 +340,6 @@ NTSTATUS unmarshal_nfs41_queryallocatedranges(
 {
     NTSTATUS status = STATUS_SUCCESS;
 
-    if (cur->u.QueryAllocatedRanges.Buffer) {
-        (void)nfs41_UnmapLockedKernelPagesInNfsDaemonAddressSpace(
-            cur->u.QueryAllocatedRanges.Buffer,
-            cur->u.QueryAllocatedRanges.BufferMdl);
-        cur->u.QueryAllocatedRanges.Buffer = NULL;
-    }
-
     UPDOWNCALL_MEMCPY(&cur->u.QueryAllocatedRanges.buffer_overflow,
         *buf, sizeof(BOOLEAN));
     *buf += sizeof(BOOLEAN);
@@ -367,6 +353,21 @@ NTSTATUS unmarshal_nfs41_queryallocatedranges(
         cur->u.QueryAllocatedRanges.returned_size);
 
     return status;
+}
+
+void unmapdaemonresources_nfs41_queryallocatedranges(
+    nfs41_updowncall_entry *restrict cur)
+{
+    if (cur->u.QueryAllocatedRanges.BufferMdl) {
+        (void)nfs41_UnmapLockedKernelPagesInNfsDaemonAddressSpace(
+            cur->u.QueryAllocatedRanges.Buffer,
+            cur->u.QueryAllocatedRanges.BufferMdl);
+        (void)nfs41_UnlockKernelPages(
+            cur->u.QueryAllocatedRanges.BufferMdl);
+        IoFreeMdl(cur->u.QueryAllocatedRanges.BufferMdl);
+        cur->u.QueryAllocatedRanges.Buffer = NULL;
+        cur->u.QueryAllocatedRanges.BufferMdl = NULL;
+    }
 }
 
 #ifndef NFS41_DRIVER_INTERCEPT_SET_SPARSE
@@ -1688,13 +1689,6 @@ NTSTATUS nfs41_QueryIdmapInfo(
 
 out:
     if (entry) {
-        if (entry->u.QueryIdmapInfo.BufferMdl) {
-            (void)nfs41_UnlockKernelPages(
-                entry->u.QueryIdmapInfo.BufferMdl);
-            IoFreeMdl(entry->u.QueryIdmapInfo.BufferMdl);
-            entry->u.QueryIdmapInfo.BufferMdl = NULL;
-        }
-
         nfs41_UpcallDestroy(entry);
     }
 
@@ -1776,13 +1770,6 @@ NTSTATUS unmarshal_nfs41_queryidmapinfo(
 {
     NTSTATUS status = STATUS_SUCCESS;
 
-    if (cur->u.QueryIdmapInfo.Buffer) {
-        (void)nfs41_UnmapLockedKernelPagesInNfsDaemonAddressSpace(
-            cur->u.QueryIdmapInfo.Buffer,
-            cur->u.QueryIdmapInfo.BufferMdl);
-        cur->u.QueryIdmapInfo.Buffer = NULL;
-    }
-
     UPDOWNCALL_MEMCPY(&cur->u.QueryIdmapInfo.buffer_overflow,
         *buf, sizeof(BOOLEAN));
     *buf += sizeof(BOOLEAN);
@@ -1796,6 +1783,21 @@ NTSTATUS unmarshal_nfs41_queryidmapinfo(
         cur->u.QueryIdmapInfo.returned_size);
 
     return status;
+}
+
+void unmapdaemonresources_nfs41_queryidmapinfo(
+    nfs41_updowncall_entry *restrict cur)
+{
+    if (cur->u.QueryIdmapInfo.BufferMdl) {
+        (void)nfs41_UnmapLockedKernelPagesInNfsDaemonAddressSpace(
+            cur->u.QueryIdmapInfo.Buffer,
+            cur->u.QueryIdmapInfo.BufferMdl);
+        (void)nfs41_UnlockKernelPages(
+            cur->u.QueryIdmapInfo.BufferMdl);
+        IoFreeMdl(cur->u.QueryIdmapInfo.BufferMdl);
+        cur->u.QueryIdmapInfo.Buffer = NULL;
+        cur->u.QueryIdmapInfo.BufferMdl = NULL;
+    }
 }
 
 static
