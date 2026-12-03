@@ -475,7 +475,8 @@ NTSTATUS handle_upcall(
             pbOut, cbOut, len);
         break;
     case NFS41_SYSOP_FSCTL_RETURN_DELEGATION:
-        status = marshal_nfs41_header(entry, pbOut, cbOut, len);
+        status = marshal_nfs41_returndelegationinfo(entry,
+            pbOut, cbOut, len);
         break;
     default:
         status = STATUS_INVALID_PARAMETER;

@@ -2034,6 +2034,16 @@ out:
     return status;
 }
 
+NTSTATUS marshal_nfs41_returndelegationinfo(
+    nfs41_updowncall_entry *entry,
+    unsigned char *buf,
+    ULONG buf_len,
+    ULONG *len)
+{
+    /* This operation has no payload */
+    return marshal_nfs41_header(entry, buf, buf_len, len);
+}
+
 static NTSTATUS nfs41_ReturnDelegation(
     IN OUT PRX_CONTEXT RxContext)
 {

@@ -880,6 +880,11 @@ NTSTATUS marshal_nfs41_requestdelegation(
 NTSTATUS unmarshal_nfs41_requestdelegation(
     nfs41_updowncall_entry *cur,
     const unsigned char *restrict *restrict buf);
+NTSTATUS marshal_nfs41_returndelegationinfo(
+    nfs41_updowncall_entry *entry,
+    unsigned char *buf,
+    ULONG buf_len,
+    ULONG *len);
 
 /* nfs41sys_ioctl.c */
 NTSTATUS nfs41_IoCtl(
