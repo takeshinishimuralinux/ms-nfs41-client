@@ -95,10 +95,10 @@ static const char *secflavorop2name(
 }
 
 NTSTATUS marshal_nfs41_mount(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len)
+    ULONG *restrict len)
 {
     NTSTATUS status = STATUS_SUCCESS;
     ULONG header_len = 0;
@@ -168,16 +168,16 @@ out:
 }
 
 NTSTATUS marshal_nfs41_unmount(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len)
+    ULONG *restrict len)
 {
     return marshal_nfs41_header(entry, buf, buf_len, len);
 }
 
-void unmarshal_nfs41_mount(
-    nfs41_updowncall_entry *cur,
+NTSTATUS unmarshal_nfs41_mount(
+    nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf)
 {
     UPDOWNCALL_MEMCPY(&cur->session, *buf, sizeof(HANDLE));
@@ -194,6 +194,8 @@ void unmarshal_nfs41_mount(
          "%d\n",
          cur->session, cur->version, cur->u.Mount.lease_time);
 #endif
+
+    return STATUS_SUCCESS;
 }
 
 NTSTATUS nfs41_unmount(

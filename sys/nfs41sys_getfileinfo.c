@@ -70,10 +70,10 @@
 
 
 NTSTATUS marshal_nfs41_filequery(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len)
+    ULONG *restrict len)
 {
     NTSTATUS status = STATUS_SUCCESS;
     ULONG header_len = 0;
@@ -112,8 +112,8 @@ out:
     return status;
 }
 
-void unmarshal_nfs41_getattr(
-    nfs41_updowncall_entry *cur,
+NTSTATUS unmarshal_nfs41_getattr(
+    nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf)
 {
     UPDOWNCALL_MEMCPY(&cur->changeattr, *buf, sizeof(cur->changeattr));
@@ -135,6 +135,8 @@ void unmarshal_nfs41_getattr(
     if (cur->u.QueryFile.InfoClass == FileBasicInformation)
         DbgP("[unmarshal_nfs41_getattr] changeattr %llu\n", cur->changeattr);
 #endif
+
+    return STATUS_SUCCESS;
 }
 
 NTSTATUS map_queryfile_error(

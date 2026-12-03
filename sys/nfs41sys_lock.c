@@ -71,10 +71,10 @@
 
 
 NTSTATUS marshal_nfs41_lock(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len)
+    ULONG *restrict len)
 {
     NTSTATUS status = STATUS_SUCCESS;
     ULONG header_len = 0;
@@ -123,10 +123,10 @@ out:
 }
 
 NTSTATUS marshal_nfs41_unlock(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len)
+    ULONG *restrict len)
 {
     NTSTATUS status = STATUS_SUCCESS;
     ULONG header_len = 0;

@@ -74,10 +74,10 @@
 
 
 NTSTATUS marshal_nfs41_reparse_get(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len)
+    ULONG *restrict len)
 {
     NTSTATUS status = STATUS_SUCCESS;
     ULONG header_len = 0;
@@ -113,8 +113,8 @@ out:
     return status;
 }
 
-void unmarshal_nfs41_get_reparse(
-    nfs41_updowncall_entry *cur,
+NTSTATUS unmarshal_nfs41_get_reparse(
+    nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf)
 {
     USHORT len;
@@ -122,18 +122,20 @@ void unmarshal_nfs41_get_reparse(
     *buf += sizeof(len);
     if (len > cur->u.GetReparse.reparsebufferlen) {
         cur->marshall_error = ERROR_INSUFFICIENT_BUFFER;
-        return;
+        return STATUS_SUCCESS;
     }
     (void)memcpy(cur->u.GetReparse.reparsebuffer, *buf, len);
     *buf += len;
     cur->u.GetReparse.reparsebufferlen = len;
+
+    return STATUS_SUCCESS;
 }
 
 NTSTATUS marshal_nfs41_reparse_set(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len)
+    ULONG *restrict len)
 {
     NTSTATUS status = STATUS_SUCCESS;
     ULONG header_len = 0;
@@ -178,11 +180,13 @@ out:
     return status;
 }
 
-void unmarshal_nfs41_set_reparse(
-    nfs41_updowncall_entry *cur,
+NTSTATUS unmarshal_nfs41_set_reparse(
+    nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf)
 {
     /* empty */
+
+    return STATUS_SUCCESS;
 }
 
 NTSTATUS map_reparse_errors(

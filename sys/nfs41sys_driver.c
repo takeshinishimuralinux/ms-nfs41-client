@@ -156,19 +156,19 @@ const LUID SystemLuid = SYSTEM_LUID;
 #endif /* NFS41_DRIVER_SYSTEM_LUID_MOUNTS_ARE_GLOBAL */
 
 NTSTATUS marshal_nfs41_shutdown(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len)
+    ULONG *restrict len)
 {
     return marshal_nfs41_header(entry, buf, buf_len, len);
 }
 
 NTSTATUS marshal_nfs41_set_daemon_debuglevel(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len)
+    ULONG *restrict len)
 {
     NTSTATUS status = STATUS_SUCCESS;
     ULONG header_len = 0;

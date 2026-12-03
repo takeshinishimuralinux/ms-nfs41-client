@@ -171,9 +171,28 @@ typedef struct _updowncall_entry_header {
     DWORD fs_error;
 } updowncall_entry_header;
 
+struct _updowncall_entry;
+
+typedef NTSTATUS (*nfs41_sysop_marshal_fn)(
+    struct _updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
+    ULONG buf_len,
+    ULONG *restrict len);
+typedef NTSTATUS (*nfs41_sysop_unmarshal_fn)(
+    struct _updowncall_entry *restrict entry,
+    const unsigned char *restrict *restrict buf);
+
 typedef struct _updowncall_entry {
     DWORD version;
     updowncall_entry_header; /* anon */
+
+    /*
+     * Per-|NFS41_SYSOP_*| functions to marshal/unmarshal data from/to
+     * the userland daemon
+     */
+    nfs41_sysop_marshal_fn      marshal;
+    nfs41_sysop_unmarshal_fn    unmarshal;
+
     volatile LONG timeout_secs;
     nfs41_updowncall_state state;
     FAST_MUTEX lock;
@@ -755,20 +774,20 @@ NTSTATUS map_reparse_errors(
 
 /* nfs41sys_acl.c */
 NTSTATUS marshal_nfs41_getacl(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len);
+    ULONG *restrict len);
 NTSTATUS marshal_nfs41_setacl(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len);
+    ULONG *restrict len);
 NTSTATUS unmarshal_nfs41_getacl(
-    nfs41_updowncall_entry *cur,
+    nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf);
 NTSTATUS unmarshal_nfs41_setacl(
-    nfs41_updowncall_entry *cur,
+    nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf);
 NTSTATUS nfs41_QuerySecurityInformation(
     IN OUT PRX_CONTEXT RxContext);
@@ -777,12 +796,12 @@ NTSTATUS nfs41_SetSecurityInformation(
 
 /* nfs41sys_dir.c */
 NTSTATUS marshal_nfs41_dirquery(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len);
+    ULONG *restrict len);
 NTSTATUS unmarshal_nfs41_dirquery(
-    nfs41_updowncall_entry *cur,
+    nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf);
 void print_debug_filedirquery_header(
     PRX_CONTEXT RxContext);
@@ -793,15 +812,15 @@ NTSTATUS nfs41_QueryDirectory(
 
 /* nfs41sys_driver.c */
 NTSTATUS marshal_nfs41_shutdown(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len);
+    ULONG *restrict len);
 NTSTATUS marshal_nfs41_set_daemon_debuglevel(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len);
+    ULONG *restrict len);
 #ifdef DEBUG_OPENFILES
 void print_open_files_netroot(
     IN OUT PNET_ROOT NetRoot);
@@ -809,17 +828,20 @@ void print_open_files_netroot(
 
 /* nfs41sys_ea.c */
 NTSTATUS marshal_nfs41_easet(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len);
+    ULONG *restrict len);
+NTSTATUS unmarshal_nfs41_easet(
+    nfs41_updowncall_entry *restrict cur,
+    const unsigned char *restrict *restrict buf);
 NTSTATUS marshal_nfs41_eaget(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len);
-void unmarshal_nfs41_eaget(
-    nfs41_updowncall_entry *cur,
+    ULONG *restrict len);
+NTSTATUS unmarshal_nfs41_eaget(
+    nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf);
 NTSTATUS nfs41_SetEaInformation(
     IN OUT PRX_CONTEXT RxContext);
@@ -830,61 +852,61 @@ NTSTATUS nfs41_QueryEaInformation(
 NTSTATUS nfs41_FsCtl(
     IN OUT PRX_CONTEXT RxContext);
 NTSTATUS marshal_nfs41_queryallocatedranges(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len);
+    ULONG *restrict len);
 NTSTATUS unmarshal_nfs41_queryallocatedranges(
-    nfs41_updowncall_entry *cur,
+    nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf);
 NTSTATUS marshal_nfs41_setzerodata(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len);
+    ULONG *restrict len);
 NTSTATUS unmarshal_nfs41_setzerodata(
-    nfs41_updowncall_entry *cur,
+    nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf);
 NTSTATUS marshal_nfs41_duplicatedata(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len);
+    ULONG *restrict len);
 NTSTATUS unmarshal_nfs41_duplicatedata(
-    nfs41_updowncall_entry *cur,
+    nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf);
 void nfs41_remove_offloadcontexts_for_fobx(
     IN PNFS41_DEVICE_EXTENSION restrict DevExt,
     IN PMRX_FOBX pFobx);
 NTSTATUS marshal_nfs41_queryidmapinfo(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len);
+    ULONG *restrict len);
 NTSTATUS unmarshal_nfs41_queryidmapinfo(
-    nfs41_updowncall_entry *cur,
+    nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf);
 NTSTATUS marshal_nfs41_querydelegationinfo(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len);
+    ULONG *restrict len);
 NTSTATUS unmarshal_nfs41_querydelegationinfo(
-    nfs41_updowncall_entry *cur,
+    nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf);
 NTSTATUS marshal_nfs41_requestdelegation(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len);
+    ULONG *restrict len);
 NTSTATUS unmarshal_nfs41_requestdelegation(
-    nfs41_updowncall_entry *cur,
+    nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf);
 NTSTATUS marshal_nfs41_returndelegationinfo(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len);
+    ULONG *restrict len);
 
 /* nfs41sys_ioctl.c */
 NTSTATUS nfs41_IoCtl(
@@ -892,15 +914,15 @@ NTSTATUS nfs41_IoCtl(
 
 /* nfs41sys_lock.c */
 NTSTATUS marshal_nfs41_lock(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len);
+    ULONG *restrict len);
 NTSTATUS marshal_nfs41_unlock(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len);
+    ULONG *restrict len);
 NTSTATUS nfs41_IsLockRealizable(
     IN OUT PMRX_FCB pFcb,
     IN PLARGE_INTEGER  ByteOffset,
@@ -915,17 +937,17 @@ NTSTATUS nfs41_Unlock(
 void copy_nfs41_mount_config(NFS41_MOUNT_CONFIG *dest,
     NFS41_MOUNT_CONFIG *src);
 NTSTATUS marshal_nfs41_mount(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len);
+    ULONG *restrict len);
 NTSTATUS marshal_nfs41_unmount(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len);
-void unmarshal_nfs41_mount(
-    nfs41_updowncall_entry *cur,
+    ULONG *restrict len);
+NTSTATUS unmarshal_nfs41_mount(
+    nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf);
 NTSTATUS nfs41_unmount(
     PNFS41_DEVICE_EXTENSION restrict DevExt,
@@ -978,27 +1000,27 @@ NTSTATUS nfs41_DeleteConnection(
 
 /* nfs41sys_openclose.c */
 NTSTATUS marshal_nfs41_open(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len);
+    ULONG *restrict len);
 NTSTATUS marshal_nfs41_collapse_open(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len);
+    ULONG *restrict len);
 NTSTATUS marshal_nfs41_cleanup_fobx(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len);
+    ULONG *restrict len);
 NTSTATUS marshal_nfs41_close(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len);
+    ULONG *restrict len);
 NTSTATUS unmarshal_nfs41_open(
-    nfs41_updowncall_entry *cur,
+    nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf);
 NTSTATUS nfs41_AreFilesAliased(
     PFCB a,
@@ -1028,12 +1050,12 @@ NTSTATUS nfs41_ComputeNewBufferingState(
 
 /* nfs41sys_readwrite.c */
 NTSTATUS marshal_nfs41_rw(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len);
+    ULONG *restrict len);
 NTSTATUS unmarshal_nfs41_rw(
-    nfs41_updowncall_entry *cur,
+    nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf);
 NTSTATUS nfs41_Read(
     IN OUT PRX_CONTEXT RxContext);
@@ -1046,20 +1068,20 @@ ULONG nfs41_ExtendForCache(
 
 /* nfs41sys_reparse.c */
 NTSTATUS marshal_nfs41_reparse_get(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len);
-void unmarshal_nfs41_get_reparse(
-    nfs41_updowncall_entry *cur,
+    ULONG *restrict len);
+NTSTATUS unmarshal_nfs41_get_reparse(
+    nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf);
 NTSTATUS marshal_nfs41_reparse_set(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len);
-void unmarshal_nfs41_set_reparse(
-    nfs41_updowncall_entry *cur,
+    ULONG *restrict len);
+NTSTATUS unmarshal_nfs41_set_reparse(
+    nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf);
 NTSTATUS nfs41_SetReparsePoint(
     IN OUT PRX_CONTEXT RxContext);
@@ -1076,10 +1098,10 @@ NTSTATUS marshall_unicode_filename_as_utf8(
     IN OUT unsigned char **pos,
     IN PCUNICODE_STRING str);
 NTSTATUS marshal_nfs41_header(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len);
+    ULONG *restrict len);
 void unmarshal_nfs41_attrget(
     nfs41_updowncall_entry *cur,
     PVOID attr_value,
@@ -1098,7 +1120,7 @@ NTSTATUS nfs41_UpcallCreate(
     IN HANDLE open_state,
     IN DWORD version,
     IN PUNICODE_STRING filename,
-    OUT nfs41_updowncall_entry **entry_out);
+    OUT nfs41_updowncall_entry **restrict entry_out);
 void nfs41_UpcallDestroy(nfs41_updowncall_entry *entry);
 NTSTATUS nfs41_UpcallWaitForReply(
     IN PNFS41_DEVICE_EXTENSION restrict DevExt,
@@ -1118,24 +1140,24 @@ NTSTATUS nfs41_delaykxid(
 
 /* nfs41sys_getfileinfo.c */
 NTSTATUS marshal_nfs41_filequery(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len);
-void unmarshal_nfs41_getattr(
-    nfs41_updowncall_entry *cur,
+    ULONG *restrict len);
+NTSTATUS unmarshal_nfs41_getattr(
+    nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf);
 NTSTATUS nfs41_QueryFileInformation(
     IN OUT PRX_CONTEXT RxContext);
 
 /* nfs41sys_setfileinfo.c */
 NTSTATUS marshal_nfs41_fileset(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len);
+    ULONG *restrict len);
 NTSTATUS unmarshal_nfs41_setattr(
-    nfs41_updowncall_entry *cur,
+    nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf);
 NTSTATUS nfs41_SetFileInformation(
     IN OUT PRX_CONTEXT RxContext);
@@ -1144,12 +1166,12 @@ NTSTATUS nfs41_SetFileInformationAtCleanup(
 
 /* nfs41sys_volinfo.c */
 NTSTATUS marshal_nfs41_volume(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len);
-void unmarshal_nfs41_volume(
-    nfs41_updowncall_entry *cur,
+    ULONG *restrict len);
+NTSTATUS unmarshal_nfs41_volume(
+    nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf);
 void nfs41_volume_query_cache_init(
     PNFS41_V_NET_ROOT_EXTENSION vnetroot);

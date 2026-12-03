@@ -273,10 +273,10 @@ out:
 }
 
 NTSTATUS marshal_nfs41_queryallocatedranges(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len)
+    ULONG *restrict len)
 {
     NTSTATUS status = STATUS_SUCCESS;
     ULONG header_len = 0;
@@ -342,7 +342,7 @@ out:
 }
 
 NTSTATUS unmarshal_nfs41_queryallocatedranges(
-    nfs41_updowncall_entry *cur,
+    nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf)
 {
     NTSTATUS status = STATUS_SUCCESS;
@@ -586,10 +586,10 @@ out:
 }
 
 NTSTATUS marshal_nfs41_setzerodata(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len)
+    ULONG *restrict len)
 {
     NTSTATUS status = STATUS_SUCCESS;
     ULONG header_len = 0;
@@ -628,7 +628,7 @@ out:
 }
 
 NTSTATUS unmarshal_nfs41_setzerodata(
-    nfs41_updowncall_entry *cur,
+    nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf)
 {
     NTSTATUS status = STATUS_SUCCESS;
@@ -960,10 +960,10 @@ out:
 }
 
 NTSTATUS marshal_nfs41_duplicatedata(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len)
+    ULONG *restrict len)
 {
     NTSTATUS status = STATUS_SUCCESS;
     ULONG header_len = 0;
@@ -1013,7 +1013,7 @@ out:
 }
 
 NTSTATUS unmarshal_nfs41_duplicatedata(
-    nfs41_updowncall_entry *cur,
+    nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf)
 {
     NTSTATUS status = STATUS_SUCCESS;
@@ -1703,10 +1703,10 @@ out:
 }
 
 NTSTATUS marshal_nfs41_queryidmapinfo(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len)
+    ULONG *restrict len)
 {
     NTSTATUS status = STATUS_SUCCESS;
     ULONG header_len = 0;
@@ -1771,7 +1771,7 @@ out:
 }
 
 NTSTATUS unmarshal_nfs41_queryidmapinfo(
-    nfs41_updowncall_entry *cur,
+    nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf)
 {
     NTSTATUS status = STATUS_SUCCESS;
@@ -1925,17 +1925,17 @@ out:
 }
 
 NTSTATUS marshal_nfs41_querydelegationinfo(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len)
+    ULONG *restrict len)
 {
     /* This operation has no payload */
     return marshal_nfs41_header(entry, buf, buf_len, len);
 }
 
 NTSTATUS unmarshal_nfs41_querydelegationinfo(
-    nfs41_updowncall_entry *cur,
+    nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf)
 {
     UPDOWNCALL_MEMCPY(&cur->u.QueryDelegationInfo.fsid_major,
@@ -2035,10 +2035,10 @@ out:
 }
 
 NTSTATUS marshal_nfs41_returndelegationinfo(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len)
+    ULONG *restrict len)
 {
     /* This operation has no payload */
     return marshal_nfs41_header(entry, buf, buf_len, len);
@@ -2099,10 +2099,10 @@ out:
 }
 
 NTSTATUS marshal_nfs41_requestdelegation(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len)
+    ULONG *restrict len)
 {
     NTSTATUS status;
     ULONG required;
@@ -2125,7 +2125,7 @@ NTSTATUS marshal_nfs41_requestdelegation(
 }
 
 NTSTATUS unmarshal_nfs41_requestdelegation(
-    nfs41_updowncall_entry *cur,
+    nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf)
 {
     UPDOWNCALL_MEMCPY(&cur->u.RequestDelegation.deleg_type, *buf,

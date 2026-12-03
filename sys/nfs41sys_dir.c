@@ -69,10 +69,10 @@
 #include "nfs41sys_util.h"
 
 NTSTATUS marshal_nfs41_dirquery(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len)
+    ULONG *restrict len)
 {
     NTSTATUS status = STATUS_SUCCESS;
     ULONG header_len = 0;
@@ -152,7 +152,7 @@ out:
 }
 
 NTSTATUS unmarshal_nfs41_dirquery(
-    nfs41_updowncall_entry *cur,
+    nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf)
 {
     NTSTATUS status = STATUS_SUCCESS;

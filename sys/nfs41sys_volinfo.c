@@ -70,10 +70,10 @@
 
 
 NTSTATUS marshal_nfs41_volume(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len)
+    ULONG *restrict len)
 {
     NTSTATUS status = STATUS_SUCCESS;
     ULONG header_len = 0;
@@ -111,12 +111,14 @@ out:
     return status;
 }
 
-void unmarshal_nfs41_volume(
-    nfs41_updowncall_entry *cur,
+NTSTATUS unmarshal_nfs41_volume(
+    nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf)
 {
     unmarshal_nfs41_attrget(cur,
         cur->u.Volume.buf, &cur->u.Volume.buf_len, buf, TRUE);
+
+    return STATUS_SUCCESS;
 }
 
 static void print_queryvolume_args(

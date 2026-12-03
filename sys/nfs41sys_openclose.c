@@ -110,10 +110,10 @@ NTSTATUS nfs41_get_sec_ctx(
 }
 
 NTSTATUS marshal_nfs41_open(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len)
+    ULONG *restrict len)
 {
     NTSTATUS status = STATUS_SUCCESS;
     ULONG header_len = 0;
@@ -222,10 +222,10 @@ out:
 }
 
 NTSTATUS marshal_nfs41_collapse_open(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len)
+    ULONG *restrict len)
 {
     NTSTATUS status;
     ULONG header_len;
@@ -250,10 +250,10 @@ NTSTATUS marshal_nfs41_collapse_open(
 }
 
 NTSTATUS marshal_nfs41_cleanup_fobx(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len)
+    ULONG *restrict len)
 {
     NTSTATUS status;
     ULONG header_len;
@@ -278,10 +278,10 @@ NTSTATUS marshal_nfs41_cleanup_fobx(
 }
 
 NTSTATUS marshal_nfs41_close(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len)
+    ULONG *restrict len)
 {
     NTSTATUS status = STATUS_SUCCESS;
     ULONG header_len = 0;
@@ -333,7 +333,7 @@ out:
 }
 
 NTSTATUS unmarshal_nfs41_open(
-    nfs41_updowncall_entry *cur,
+    nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf)
 {
     NTSTATUS status = STATUS_SUCCESS;

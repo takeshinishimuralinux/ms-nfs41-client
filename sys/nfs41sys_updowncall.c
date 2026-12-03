@@ -196,10 +196,10 @@ NTSTATUS marshall_unicode_filename_as_utf8(
 }
 
 NTSTATUS marshal_nfs41_header(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len)
+    ULONG *restrict len)
 {
     NTSTATUS status = STATUS_SUCCESS;
     ULONG header_len = 0;
@@ -380,109 +380,17 @@ NTSTATUS handle_upcall(
         goto out;
     }
 
-    switch(entry->opcode) {
-    case NFS41_SYSOP_SET_DAEMON_DEBUGLEVEL:
-        status = marshal_nfs41_set_daemon_debuglevel(entry, pbOut, cbOut, len);
-        break;
-    case NFS41_SYSOP_SHUTDOWN:
-        status = marshal_nfs41_shutdown(entry, pbOut, cbOut, len);
+    if (entry->marshal == NULL) {
+        print_error("handle_upcall: no marshal function for opcode='%s'\n",
+            opcode2string(entry->opcode));
+        status = STATUS_INVALID_DEVICE_REQUEST;
+        goto out;
+    }
+
+    status = entry->marshal(entry, pbOut, cbOut, len);
+
+    if (entry->opcode == NFS41_SYSOP_SHUTDOWN) {
         (void)KeSetEvent(&entry->cond, IO_NFS41FS_INCREMENT, FALSE);
-        break;
-    case NFS41_SYSOP_MOUNT:
-        status = marshal_nfs41_mount(entry, pbOut, cbOut, len);
-        break;
-    case NFS41_SYSOP_UNMOUNT:
-        status = marshal_nfs41_unmount(entry, pbOut, cbOut, len);
-        break;
-    case NFS41_SYSOP_OPEN:
-        status = marshal_nfs41_open(entry, pbOut, cbOut, len);
-        break;
-    case NFS41_SYSOP_COLLAPSE_OPEN:
-        status = marshal_nfs41_collapse_open(entry, pbOut, cbOut, len);
-        break;
-    case NFS41_SYSOP_CLEANUP_FOBX:
-        status = marshal_nfs41_cleanup_fobx(entry, pbOut, cbOut, len);
-        break;
-    case NFS41_SYSOP_READ:
-        status = marshal_nfs41_rw(entry, pbOut, cbOut, len);
-        break;
-    case NFS41_SYSOP_WRITE:
-        status = marshal_nfs41_rw(entry, pbOut, cbOut, len);
-        break;
-    case NFS41_SYSOP_LOCK:
-        status = marshal_nfs41_lock(entry, pbOut, cbOut, len);
-        break;
-    case NFS41_SYSOP_UNLOCK:
-        status = marshal_nfs41_unlock(entry, pbOut, cbOut, len);
-        break;
-    case NFS41_SYSOP_CLOSE:
-        status = marshal_nfs41_close(entry, pbOut, cbOut, len);
-        break;
-    case NFS41_SYSOP_DIR_QUERY:
-        status = marshal_nfs41_dirquery(entry, pbOut, cbOut, len);
-        break;
-    case NFS41_SYSOP_FILE_QUERY:
-        status = marshal_nfs41_filequery(entry, pbOut, cbOut, len);
-        break;
-    case NFS41_SYSOP_FILE_SET:
-    case NFS41_SYSOP_FILE_SET_AT_CLEANUP:
-        status = marshal_nfs41_fileset(entry, pbOut, cbOut, len);
-        break;
-    case NFS41_SYSOP_EA_SET:
-        status = marshal_nfs41_easet(entry, pbOut, cbOut, len);
-        break;
-    case NFS41_SYSOP_EA_GET:
-        status = marshal_nfs41_eaget(entry, pbOut, cbOut, len);
-        break;
-    case NFS41_SYSOP_REPARSE_GET:
-        status = marshal_nfs41_reparse_get(entry, pbOut, cbOut, len);
-        break;
-    case NFS41_SYSOP_REPARSE_SET:
-        status = marshal_nfs41_reparse_set(entry, pbOut, cbOut, len);
-        break;
-    case NFS41_SYSOP_VOLUME_QUERY:
-        status = marshal_nfs41_volume(entry, pbOut, cbOut, len);
-        break;
-    case NFS41_SYSOP_ACL_QUERY:
-        status = marshal_nfs41_getacl(entry, pbOut, cbOut, len);
-        break;
-    case NFS41_SYSOP_ACL_SET:
-        status = marshal_nfs41_setacl(entry, pbOut, cbOut, len);
-        break;
-    case NFS41_SYSOP_FSCTL_QUERYALLOCATEDRANGES:
-        status = marshal_nfs41_queryallocatedranges(entry,
-            pbOut, cbOut, len);
-        break;
-    case NFS41_SYSOP_FSCTL_SET_ZERO_DATA:
-        status = marshal_nfs41_setzerodata(entry,
-            pbOut, cbOut, len);
-        break;
-    case NFS41_SYSOP_FSCTL_DUPLICATE_DATA:
-    case NFS41_SYSOP_FSCTL_OFFLOAD_DATACOPY:
-        status = marshal_nfs41_duplicatedata(entry,
-            pbOut, cbOut, len);
-        break;
-    case NFS41_SYSOP_FSCTL_QUERY_IDMAP_INFO:
-        status = marshal_nfs41_queryidmapinfo(entry,
-            pbOut, cbOut, len);
-        break;
-    case NFS41_SYSOP_FSCTL_QUERY_DELEGATION_INFO:
-        status = marshal_nfs41_querydelegationinfo(entry,
-            pbOut, cbOut, len);
-        break;
-    case NFS41_SYSOP_FSCTL_REQUEST_DELEGATION:
-        status = marshal_nfs41_requestdelegation(entry,
-            pbOut, cbOut, len);
-        break;
-    case NFS41_SYSOP_FSCTL_RETURN_DELEGATION:
-        status = marshal_nfs41_returndelegationinfo(entry,
-            pbOut, cbOut, len);
-        break;
-    default:
-        status = STATUS_INVALID_PARAMETER;
-        print_error("handle_upcall: Unknown nfs41 ops %d\n",
-            (int)entry->opcode);
-        break;
     }
 
     // if (status == STATUS_SUCCESS)
@@ -500,7 +408,7 @@ NTSTATUS nfs41_UpcallCreate(
     IN HANDLE open_state,
     IN DWORD version,
     IN PUNICODE_STRING filename,
-    OUT nfs41_updowncall_entry **entry_out)
+    OUT nfs41_updowncall_entry **restrict entry_out)
 {
     NTSTATUS status = STATUS_SUCCESS;
     nfs41_updowncall_entry *entry;
@@ -516,6 +424,138 @@ NTSTATUS nfs41_UpcallCreate(
     RtlZeroMemory(entry, sizeof(nfs41_updowncall_entry));
     entry->kxid = InterlockedIncrement64(&DevExt->kxid);
     entry->opcode = opcode;
+    switch (opcode) {
+    case NFS41_SYSOP_SET_DAEMON_DEBUGLEVEL:
+        entry->marshal = marshal_nfs41_set_daemon_debuglevel;
+        entry->unmarshal = NULL;
+        break;
+    case NFS41_SYSOP_SHUTDOWN:
+        entry->marshal = marshal_nfs41_shutdown;
+        entry->unmarshal = NULL;
+        break;
+    case NFS41_SYSOP_MOUNT:
+        entry->marshal = marshal_nfs41_mount;
+        entry->unmarshal = unmarshal_nfs41_mount;
+        break;
+    case NFS41_SYSOP_UNMOUNT:
+        entry->marshal = marshal_nfs41_unmount;
+        entry->unmarshal = NULL;
+        break;
+    case NFS41_SYSOP_OPEN:
+        entry->marshal = marshal_nfs41_open;
+        entry->unmarshal = unmarshal_nfs41_open;
+        entry->u.Open.EaBuffer = NULL;
+        entry->u.Open.EaMdl = NULL;
+        break;
+    case NFS41_SYSOP_COLLAPSE_OPEN:
+        entry->marshal = marshal_nfs41_collapse_open;
+        entry->unmarshal = NULL;
+        break;
+    case NFS41_SYSOP_CLEANUP_FOBX:
+        entry->marshal = marshal_nfs41_cleanup_fobx;
+        entry->unmarshal = NULL;
+        break;
+    case NFS41_SYSOP_CLOSE:
+        entry->marshal = marshal_nfs41_close;
+        entry->unmarshal = NULL;
+        break;
+    case NFS41_SYSOP_READ:
+    case NFS41_SYSOP_WRITE:
+        entry->marshal = marshal_nfs41_rw;
+        entry->unmarshal = unmarshal_nfs41_rw;
+        entry->u.ReadWrite.buf = NULL;
+        break;
+    case NFS41_SYSOP_LOCK:
+        entry->marshal = marshal_nfs41_lock;
+        entry->unmarshal = NULL;
+        break;
+    case NFS41_SYSOP_UNLOCK:
+        entry->marshal = marshal_nfs41_unlock;
+        entry->unmarshal = NULL;
+        break;
+    case NFS41_SYSOP_DIR_QUERY:
+        entry->marshal = marshal_nfs41_dirquery;
+        entry->unmarshal = unmarshal_nfs41_dirquery;
+        entry->u.QueryFile.mdl_buf = NULL;
+        entry->u.QueryFile.mdl = NULL;
+        break;
+    case NFS41_SYSOP_FILE_QUERY:
+        entry->marshal = marshal_nfs41_filequery;
+        entry->unmarshal = unmarshal_nfs41_getattr;
+        break;
+    case NFS41_SYSOP_FILE_SET:
+    case NFS41_SYSOP_FILE_SET_AT_CLEANUP:
+        entry->marshal = marshal_nfs41_fileset;
+        entry->unmarshal = unmarshal_nfs41_setattr;
+        break;
+    case NFS41_SYSOP_EA_SET:
+        entry->marshal = marshal_nfs41_easet;
+        entry->unmarshal = unmarshal_nfs41_easet;
+        break;
+    case NFS41_SYSOP_EA_GET:
+        entry->marshal = marshal_nfs41_eaget;
+        entry->unmarshal = unmarshal_nfs41_eaget;
+        break;
+    case NFS41_SYSOP_REPARSE_GET:
+        entry->marshal = marshal_nfs41_reparse_get;
+        entry->unmarshal = unmarshal_nfs41_get_reparse;
+        break;
+    case NFS41_SYSOP_REPARSE_SET:
+        entry->marshal = marshal_nfs41_reparse_set;
+        entry->unmarshal = unmarshal_nfs41_set_reparse;
+        break;
+    case NFS41_SYSOP_VOLUME_QUERY:
+        entry->marshal = marshal_nfs41_volume;
+        entry->unmarshal = unmarshal_nfs41_volume;
+        break;
+    case NFS41_SYSOP_ACL_QUERY:
+        entry->marshal = marshal_nfs41_getacl;
+        entry->unmarshal = unmarshal_nfs41_getacl;
+        break;
+    case NFS41_SYSOP_ACL_SET:
+        entry->marshal = marshal_nfs41_setacl;
+        entry->unmarshal = unmarshal_nfs41_setacl;
+        break;
+    case NFS41_SYSOP_FSCTL_QUERYALLOCATEDRANGES:
+        entry->marshal = marshal_nfs41_queryallocatedranges;
+        entry->unmarshal = unmarshal_nfs41_queryallocatedranges;
+        entry->u.QueryAllocatedRanges.Buffer = NULL;
+        entry->u.QueryAllocatedRanges.BufferMdl = NULL;
+        break;
+    case NFS41_SYSOP_FSCTL_SET_ZERO_DATA:
+        entry->marshal = marshal_nfs41_setzerodata;
+        entry->unmarshal = unmarshal_nfs41_setzerodata;
+        break;
+    case NFS41_SYSOP_FSCTL_DUPLICATE_DATA:
+    case NFS41_SYSOP_FSCTL_OFFLOAD_DATACOPY:
+        entry->marshal = marshal_nfs41_duplicatedata;
+        entry->unmarshal = unmarshal_nfs41_duplicatedata;
+        break;
+    case NFS41_SYSOP_FSCTL_QUERY_IDMAP_INFO:
+        entry->marshal = marshal_nfs41_queryidmapinfo;
+        entry->unmarshal = unmarshal_nfs41_queryidmapinfo;
+        entry->u.QueryIdmapInfo.Buffer = NULL;
+        entry->u.QueryIdmapInfo.BufferMdl = NULL;
+        break;
+    case NFS41_SYSOP_FSCTL_QUERY_DELEGATION_INFO:
+        entry->marshal = marshal_nfs41_querydelegationinfo;
+        entry->unmarshal = unmarshal_nfs41_querydelegationinfo;
+        break;
+    case NFS41_SYSOP_FSCTL_REQUEST_DELEGATION:
+        entry->marshal = marshal_nfs41_requestdelegation;
+        entry->unmarshal = unmarshal_nfs41_requestdelegation;
+        break;
+    case NFS41_SYSOP_FSCTL_RETURN_DELEGATION:
+        entry->marshal = marshal_nfs41_returndelegationinfo;
+        entry->unmarshal = NULL;
+        break;
+    default:
+        print_error("nfs41_UpcallCreate: invalid opcode=%d\n", (int)opcode);
+        status = STATUS_INVALID_PARAMETER;
+        nfs41_upcall_free_updowncall_entry(entry);
+        entry = NULL;
+        goto out;
+    }
     entry->state = NFS41_WAITING_FOR_UPCALL;
     entry->session = session;
     entry->open_state = open_state;
@@ -570,32 +610,6 @@ NTSTATUS nfs41_UpcallCreate(
          */
         entry->psec_ctx_clienttoken = entry->psec_ctx->ClientToken;
         ObReferenceObject(entry->psec_ctx_clienttoken);
-    }
-
-    if (entry) {
-        /* Clear fields used for memory mappings */
-        switch(entry->opcode) {
-            case NFS41_SYSOP_WRITE:
-            case NFS41_SYSOP_READ:
-                entry->u.ReadWrite.buf = NULL;
-                break;
-            case NFS41_SYSOP_DIR_QUERY:
-                entry->u.QueryFile.mdl_buf = NULL;
-                entry->u.QueryFile.mdl = NULL;
-                break;
-            case NFS41_SYSOP_OPEN:
-                entry->u.Open.EaBuffer = NULL;
-                entry->u.Open.EaMdl = NULL;
-                break;
-            case NFS41_SYSOP_FSCTL_QUERYALLOCATEDRANGES:
-                entry->u.QueryAllocatedRanges.Buffer = NULL;
-                entry->u.QueryAllocatedRanges.BufferMdl = NULL;
-                break;
-            case NFS41_SYSOP_FSCTL_QUERY_IDMAP_INFO:
-                entry->u.QueryIdmapInfo.Buffer = NULL;
-                entry->u.QueryIdmapInfo.BufferMdl = NULL;
-                break;
-        }
     }
 
     *entry_out = entry;
@@ -870,7 +884,9 @@ NTSTATUS nfs41_downcall(
     }
 
     ExReleaseFastMutexUnsafe(&DevExt->downcalllist.lock);
+
     SeStopImpersonatingClient();
+
     if (!found) {
         print_error("nfs41_downcall: Did not find kxid=%lld entry\n",
             (long long)header_tmp.kxid);
@@ -956,78 +972,15 @@ NTSTATUS nfs41_downcall(
         status = STATUS_UNSUCCESSFUL;
         goto out_free;
     }
+
     cur->state = NFS41_DONE_PROCESSING;
     cur->marshall_error = header_tmp.marshall_error;
     cur->fs_error = header_tmp.fs_error;
     status = STATUS_SUCCESS;
 
-    if (!header_tmp.marshall_error) {
-        switch (header_tmp.opcode) {
-        case NFS41_SYSOP_MOUNT:
-            unmarshal_nfs41_mount(cur, &inbuf);
-            break;
-        case NFS41_SYSOP_WRITE:
-        case NFS41_SYSOP_READ:
-            status = unmarshal_nfs41_rw(cur, &inbuf);
-            break;
-        case NFS41_SYSOP_OPEN:
-            status = unmarshal_nfs41_open(cur, &inbuf);
-            break;
-        case NFS41_SYSOP_DIR_QUERY:
-            status = unmarshal_nfs41_dirquery(cur, &inbuf);
-            break;
-        case NFS41_SYSOP_FILE_QUERY:
-            unmarshal_nfs41_getattr(cur, &inbuf);
-            break;
-        case NFS41_SYSOP_EA_GET:
-            unmarshal_nfs41_eaget(cur, &inbuf);
-            break;
-        case NFS41_SYSOP_REPARSE_GET:
-            unmarshal_nfs41_get_reparse(cur, &inbuf);
-            break;
-        case NFS41_SYSOP_REPARSE_SET:
-            unmarshal_nfs41_set_reparse(cur, &inbuf);
-            break;
-        case NFS41_SYSOP_VOLUME_QUERY:
-            unmarshal_nfs41_volume(cur, &inbuf);
-            break;
-        case NFS41_SYSOP_ACL_QUERY:
-            status = unmarshal_nfs41_getacl(cur, &inbuf);
-            break;
-        case NFS41_SYSOP_ACL_SET:
-            status = unmarshal_nfs41_setacl(cur, &inbuf);
-            break;
-        case NFS41_SYSOP_FILE_SET:
-        case NFS41_SYSOP_FILE_SET_AT_CLEANUP:
-            status = unmarshal_nfs41_setattr(cur, &inbuf);
-            break;
-        case NFS41_SYSOP_EA_SET:
-            unmarshal_nfs41_getchangeattr(cur, &cur->changeattr, &inbuf);
-            break;
-        case NFS41_SYSOP_FSCTL_QUERYALLOCATEDRANGES:
-            unmarshal_nfs41_queryallocatedranges(cur, &inbuf);
-            break;
-        case NFS41_SYSOP_FSCTL_SET_ZERO_DATA:
-            unmarshal_nfs41_setzerodata(cur, &inbuf);
-            break;
-        case NFS41_SYSOP_FSCTL_DUPLICATE_DATA:
-        case NFS41_SYSOP_FSCTL_OFFLOAD_DATACOPY:
-            unmarshal_nfs41_duplicatedata(cur, &inbuf);
-            break;
-        case NFS41_SYSOP_FSCTL_QUERY_IDMAP_INFO:
-            unmarshal_nfs41_queryidmapinfo(cur, &inbuf);
-            break;
-        case NFS41_SYSOP_FSCTL_QUERY_DELEGATION_INFO:
-            unmarshal_nfs41_querydelegationinfo(cur, &inbuf);
-            break;
-        case NFS41_SYSOP_FSCTL_REQUEST_DELEGATION:
-            unmarshal_nfs41_requestdelegation(cur, &inbuf);
-            break;
-        case NFS41_SYSOP_FSCTL_RETURN_DELEGATION:
-        case NFS41_SYSOP_SET_DAEMON_DEBUGLEVEL:
-        case NFS41_SYSOP_SHUTDOWN:
-            /* no unmarshal function */
-            break;
+    if (header_tmp.marshall_error == NO_ERROR) {
+        if (cur->unmarshal != NULL) {
+            status = cur->unmarshal(cur, &inbuf);
         }
 
         /*
@@ -1056,7 +1009,9 @@ NTSTATUS nfs41_downcall(
             status = STATUS_BUFFER_OVERFLOW;
         }
     }
+
     ExReleaseFastMutexUnsafe(&cur->lock);
+
     if (cur->async_op) {
         switch (cur->opcode) {
             case NFS41_SYSOP_WRITE:

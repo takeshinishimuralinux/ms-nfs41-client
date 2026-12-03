@@ -69,10 +69,10 @@
 #include "nfs41sys_util.h"
 
 NTSTATUS marshal_nfs41_easet(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len)
+    ULONG *restrict len)
 {
     NTSTATUS status = STATUS_SUCCESS;
     ULONG header_len = 0;
@@ -117,11 +117,19 @@ out:
     return status;
 }
 
+NTSTATUS unmarshal_nfs41_easet(
+    nfs41_updowncall_entry *restrict cur,
+    const unsigned char *restrict *restrict buf)
+{
+    unmarshal_nfs41_getchangeattr(cur, &cur->changeattr, buf);
+    return STATUS_SUCCESS;
+}
+
 NTSTATUS marshal_nfs41_eaget(
-    nfs41_updowncall_entry *entry,
-    unsigned char *buf,
+    nfs41_updowncall_entry *restrict entry,
+    unsigned char *restrict buf,
     ULONG buf_len,
-    ULONG *len)
+    ULONG *restrict len)
 {
     NTSTATUS status = STATUS_SUCCESS;
     ULONG header_len = 0;
@@ -177,8 +185,8 @@ out:
     return status;
 }
 
-void unmarshal_nfs41_eaget(
-    nfs41_updowncall_entry *cur,
+NTSTATUS unmarshal_nfs41_eaget(
+    nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf)
 {
     UPDOWNCALL_MEMCPY(&cur->u.QueryEa.Overflow, *buf, sizeof(ULONG));
@@ -190,6 +198,8 @@ void unmarshal_nfs41_eaget(
         UPDOWNCALL_MEMCPY(cur->u.QueryEa.buf, *buf, cur->u.QueryEa.buf_len);
         *buf += cur->u.QueryEa.buf_len;
     }
+
+    return STATUS_SUCCESS;
 }
 
 static void print_nfs3_attrs(
