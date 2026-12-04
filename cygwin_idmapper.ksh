@@ -69,6 +69,11 @@ function setup_windows_builtin_accounts
 	#   DE: NETZWERK@NT-AUTORIT\xC3\x84T
 	#   FR: R\xC3\x89SEAU@AUTORIT\xC3\x89 NT
 	#
+	# "NetworkService" (SID is 'S-1-5-20'):
+	#   EN: NetworkService@NT AUTHORITY
+	#   DE: Netzwerkdienst@NT-AUTORIT\xC3\x84T
+	#   FR: ServiceR\xC3\x89SEAU@AUTORIT\xC3\x89 NT
+	#
 	# "Administrator" (built-in local user, SID is "${machine_sid}-500"):
 	#   EN: Administrator@<COMPUTERNAME>
 	#   DE: Administrator@<COMPUTERNAME>
@@ -148,6 +153,19 @@ function setup_windows_builtin_accounts
 				['linux']="NETWORK@${c.idmap_config.nfsdomain}"
 			)
 		)
+		['NetworkService']=(
+			sid='S-1-5-20'
+			localuid=20 # Static localuid, because it will not change
+			nfsuid=20
+			typeset -A localised_names=(
+				['windows/en']=$'NetworkService@NT AUTHORITY'
+				['windows/de']=$'Netzwerkdienst@NT-AUTORIT\xC3\x84T'
+				['windows/fr']=$'ServiceR\xC3\x89SEAU@AUTORIT\xC3\x89 NT'
+				['freebsd']="NetworkService@${c.idmap_config.nfsdomain}"
+				['solaris']="NetworkService@${c.idmap_config.nfsdomain}"
+				['linux']="NetworkService@${c.idmap_config.nfsdomain}"
+			)
+		)
 		['Administrator']=(
 			sid="${machine_sid}-500"
 			# localuid will be obtained via getent(1)
@@ -217,6 +235,19 @@ function setup_windows_builtin_accounts
 				['freebsd']="NETWORK@${c.idmap_config.nfsdomain}"
 				['solaris']="NETWORK@${c.idmap_config.nfsdomain}"
 				['linux']="NETWORK@${c.idmap_config.nfsdomain}"
+			)
+		)
+		['NetworkService']=(
+			sid='S-1-5-20'
+			localgid=20 # Static localgid, because it will not change
+			nfsgid=20
+			typeset -A localised_names=(
+				['windows/en']=$'NetworkService@NT AUTHORITY'
+				['windows/de']=$'Netzwerkdienst@NT-AUTORIT\xC3\x84T'
+				['windows/fr']=$'ServiceR\xC3\x89SEAU@AUTORIT\xC3\x89 NT'
+				['freebsd']="NetworkService@${c.idmap_config.nfsdomain}"
+				['solaris']="NetworkService@${c.idmap_config.nfsdomain}"
+				['linux']="NetworkService@${c.idmap_config.nfsdomain}"
 			)
 		)
 		['Administrators']=(
