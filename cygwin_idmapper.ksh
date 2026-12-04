@@ -837,7 +837,7 @@ function getent_nfs_domain_group
 	typeset arg="$2"
 
 	if [[ "${arg}" == ~(Elr)[[:digit:]]+ ]] ; then
-		getent group "${arg}"
+		getent -w group "${arg}"
 		(( res=$? ))
 		return $res
 	fi
@@ -980,7 +980,7 @@ function dispatch_lookup
 					if [[ "${pgec.gid-}" == ~(Elr)[[:digit:]]+ ]] ; then
 						if [[ "${pgec.group_name}" == *"+"* ]]; then
 							domain="${pgec.group_name%%+*}"
-							user="${input#*+}"
+							user="${pgec.group_name#*+}"
 						else
 							# No '+' found, fallback to the local machine name
 							domain="${COMPUTERNAME}"
@@ -1095,7 +1095,7 @@ function dispatch_lookup
 					if [[ "${pgec.gid-}" == ~(Elr)[[:digit:]]+ ]] ; then
 						if [[ "${pgec.group_name}" == *"+"* ]]; then
 							domain="${pgec.group_name%%+*}"
-							user="${input#*+}"
+							user="${pgec.group_name#*+}"
 						else
 							# No '+' found, fallback to the local machine name
 							domain="${COMPUTERNAME}"
