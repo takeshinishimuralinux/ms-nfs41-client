@@ -94,6 +94,11 @@ function setup_windows_builtin_accounts
 	#   DE: Kein@<COMPUTERNAME>
 	#   FR: Aucun@<COMPUTERNAME>
 	#
+	# "TrustedInstaller" (user+group SID is 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'):
+	#   EN: TrustedInstaller@NT SERVICE
+	#   DE: TrustedInstaller@NT SERVICE
+	#   FR: TrustedInstaller@NT SERVICE
+	#
 
 	set -o nounset
 
@@ -177,6 +182,19 @@ function setup_windows_builtin_accounts
 				['freebsd']="Administrator@${c.idmap_config.nfsdomain}"
 				['solaris']="Administrator@${c.idmap_config.nfsdomain}"
 				['linux']="Administrator@${c.idmap_config.nfsdomain}"
+			)
+		)
+		['TrustedInstaller']=(
+			sid='S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
+			localuid=328384 # Static Cygwin uid derived from the service SID
+			nfsuid=328384
+			typeset -A localised_names=(
+				['windows/en']='TrustedInstaller@NT SERVICE'
+				['windows/de']='TrustedInstaller@NT SERVICE'
+				['windows/fr']='TrustedInstaller@NT SERVICE'
+				['freebsd']="TrustedInstaller@${c.idmap_config.nfsdomain}"
+				['solaris']="TrustedInstaller@${c.idmap_config.nfsdomain}"
+				['linux']="TrustedInstaller@${c.idmap_config.nfsdomain}"
 			)
 		)
 	)
@@ -287,6 +305,19 @@ function setup_windows_builtin_accounts
 				['freebsd']="None@${c.idmap_config.nfsdomain}"
 				['solaris']="None@${c.idmap_config.nfsdomain}"
 				['linux']="None@${c.idmap_config.nfsdomain}"
+			)
+		)
+		['TrustedInstaller']=(
+			sid='S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
+			localgid=328384 # Static Cygwin gid derived from the service SID
+			nfsgid=328384
+			typeset -A localised_names=(
+				['windows/en']='TrustedInstaller@NT SERVICE'
+				['windows/de']='TrustedInstaller@NT SERVICE'
+				['windows/fr']='TrustedInstaller@NT SERVICE'
+				['freebsd']="TrustedInstaller@${c.idmap_config.nfsdomain}"
+				['solaris']="TrustedInstaller@${c.idmap_config.nfsdomain}"
+				['linux']="TrustedInstaller@${c.idmap_config.nfsdomain}"
 			)
 		)
 	)
