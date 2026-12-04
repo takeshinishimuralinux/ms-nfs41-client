@@ -68,6 +68,20 @@
 #include "nfs41sys_driver.h"
 #include "nfs41sys_util.h"
 
+void destroy_nfs41_setfileinfo(
+    nfs41_updowncall_entry *restrict cur)
+{
+#ifdef NFS41_DRIVER_MARK_OVERWRITTEN_LINKRENAME_DST_PATH_SRVOPEN_AS_STALE
+    if ((cur->u.SetFile.InfoClass == FileRenameInformation) ||
+            (cur->u.SetFile.InfoClass == FileLinkInformation)) {
+        if (cur->u.SetFile.linkrename_stale_dst.path.Buffer != NULL) {
+            RtlFreeUnicodeString(
+                &cur->u.SetFile.linkrename_stale_dst.path);
+            cur->u.SetFile.linkrename_stale_dst.path.Buffer = NULL;
+        }
+    }
+#endif /* NFS41_DRIVER_MARK_OVERWRITTEN_LINKRENAME_DST_PATH_SRVOPEN_AS_STALE */
+}
 
 NTSTATUS marshal_nfs41_fileset(
     nfs41_updowncall_entry *restrict entry,
@@ -597,17 +611,6 @@ NTSTATUS nfs41_SetFileInformationImpl(
     }
 out:
     if (entry) {
-#ifdef NFS41_DRIVER_MARK_OVERWRITTEN_LINKRENAME_DST_PATH_SRVOPEN_AS_STALE
-        if ((entry->u.SetFile.InfoClass == FileRenameInformation) ||
-            (entry->u.SetFile.InfoClass == FileLinkInformation)) {
-            if (entry->u.SetFile.linkrename_stale_dst.path.Buffer != NULL) {
-                RtlFreeUnicodeString(
-                    &entry->u.SetFile.linkrename_stale_dst.path);
-                entry->u.SetFile.linkrename_stale_dst.path.Buffer = NULL;
-            }
-        }
-#endif /* NFS41_DRIVER_MARK_OVERWRITTEN_LINKRENAME_DST_PATH_SRVOPEN_AS_STALE */
-
         nfs41_UpcallDestroy(entry);
     }
 #ifdef ENABLE_TIMINGS

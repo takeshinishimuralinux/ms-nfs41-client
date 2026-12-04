@@ -183,6 +183,8 @@ typedef NTSTATUS (*nfs41_sysop_unmarshal_fn)(
     const unsigned char *restrict *restrict buf);
 typedef void (*nfs41_sysop_unmapdaemonresources_fn)(
     struct _updowncall_entry *restrict entry);
+typedef void (*nfs41_sysop_destroy_fn)(
+    struct _updowncall_entry *restrict entry);
 
 typedef struct _updowncall_entry {
     DWORD version;
@@ -195,6 +197,7 @@ typedef struct _updowncall_entry {
     nfs41_sysop_marshal_fn      marshal;
     nfs41_sysop_unmarshal_fn    unmarshal;
     nfs41_sysop_unmapdaemonresources_fn unmapdaemonresources;
+    nfs41_sysop_destroy_fn destroy;
 
     volatile LONG timeout_secs;
     nfs41_updowncall_state state;
@@ -866,6 +869,8 @@ NTSTATUS unmarshal_nfs41_queryallocatedranges(
     const unsigned char *restrict *restrict buf);
 void unmapdaemonresources_nfs41_queryallocatedranges(
     nfs41_updowncall_entry *restrict cur);
+void destroy_nfs41_queryallocatedranges(
+    nfs41_updowncall_entry *restrict cur);
 NTSTATUS marshal_nfs41_setzerodata(
     nfs41_updowncall_entry *restrict entry,
     unsigned char *restrict buf,
@@ -894,6 +899,8 @@ NTSTATUS unmarshal_nfs41_queryidmapinfo(
     nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf);
 void unmapdaemonresources_nfs41_queryidmapinfo(
+    nfs41_updowncall_entry *restrict cur);
+void destroy_nfs41_queryidmapinfo(
     nfs41_updowncall_entry *restrict cur);
 NTSTATUS marshal_nfs41_querydelegationinfo(
     nfs41_updowncall_entry *restrict entry,
@@ -1164,6 +1171,8 @@ NTSTATUS nfs41_QueryFileInformation(
     IN OUT PRX_CONTEXT RxContext);
 
 /* nfs41sys_setfileinfo.c */
+void destroy_nfs41_setfileinfo(
+    nfs41_updowncall_entry *restrict cur);
 NTSTATUS marshal_nfs41_fileset(
     nfs41_updowncall_entry *restrict entry,
     unsigned char *restrict buf,

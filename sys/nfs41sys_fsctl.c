@@ -358,14 +358,21 @@ NTSTATUS unmarshal_nfs41_queryallocatedranges(
 void unmapdaemonresources_nfs41_queryallocatedranges(
     nfs41_updowncall_entry *restrict cur)
 {
-    if (cur->u.QueryAllocatedRanges.BufferMdl) {
+    if (cur->u.QueryAllocatedRanges.Buffer) {
         (void)nfs41_UnmapLockedKernelPagesInNfsDaemonAddressSpace(
             cur->u.QueryAllocatedRanges.Buffer,
             cur->u.QueryAllocatedRanges.BufferMdl);
         (void)nfs41_UnlockKernelPages(
             cur->u.QueryAllocatedRanges.BufferMdl);
-        IoFreeMdl(cur->u.QueryAllocatedRanges.BufferMdl);
         cur->u.QueryAllocatedRanges.Buffer = NULL;
+    }
+}
+
+void destroy_nfs41_queryallocatedranges(
+    nfs41_updowncall_entry *restrict cur)
+{
+    if (cur->u.QueryAllocatedRanges.BufferMdl) {
+        IoFreeMdl(cur->u.QueryAllocatedRanges.BufferMdl);
         cur->u.QueryAllocatedRanges.BufferMdl = NULL;
     }
 }
@@ -1788,14 +1795,21 @@ NTSTATUS unmarshal_nfs41_queryidmapinfo(
 void unmapdaemonresources_nfs41_queryidmapinfo(
     nfs41_updowncall_entry *restrict cur)
 {
-    if (cur->u.QueryIdmapInfo.BufferMdl) {
+    if (cur->u.QueryIdmapInfo.Buffer) {
         (void)nfs41_UnmapLockedKernelPagesInNfsDaemonAddressSpace(
             cur->u.QueryIdmapInfo.Buffer,
             cur->u.QueryIdmapInfo.BufferMdl);
         (void)nfs41_UnlockKernelPages(
             cur->u.QueryIdmapInfo.BufferMdl);
-        IoFreeMdl(cur->u.QueryIdmapInfo.BufferMdl);
         cur->u.QueryIdmapInfo.Buffer = NULL;
+    }
+}
+
+void destroy_nfs41_queryidmapinfo(
+    nfs41_updowncall_entry *restrict cur)
+{
+    if (cur->u.QueryIdmapInfo.BufferMdl) {
+        IoFreeMdl(cur->u.QueryIdmapInfo.BufferMdl);
         cur->u.QueryIdmapInfo.BufferMdl = NULL;
     }
 }

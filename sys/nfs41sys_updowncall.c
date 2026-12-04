@@ -429,21 +429,25 @@ NTSTATUS nfs41_UpcallCreate(
         entry->marshal = marshal_nfs41_set_daemon_debuglevel;
         entry->unmarshal = NULL;
         entry->unmapdaemonresources = NULL;
+        entry->destroy = NULL;
         break;
     case NFS41_SYSOP_SHUTDOWN:
         entry->marshal = marshal_nfs41_shutdown;
         entry->unmarshal = NULL;
         entry->unmapdaemonresources = NULL;
+        entry->destroy = NULL;
         break;
     case NFS41_SYSOP_MOUNT:
         entry->marshal = marshal_nfs41_mount;
         entry->unmarshal = unmarshal_nfs41_mount;
         entry->unmapdaemonresources = NULL;
+        entry->destroy = NULL;
         break;
     case NFS41_SYSOP_UNMOUNT:
         entry->marshal = marshal_nfs41_unmount;
         entry->unmarshal = NULL;
         entry->unmapdaemonresources = NULL;
+        entry->destroy = NULL;
         break;
     case NFS41_SYSOP_OPEN:
         entry->marshal = marshal_nfs41_open;
@@ -451,20 +455,24 @@ NTSTATUS nfs41_UpcallCreate(
         entry->unmapdaemonresources = unmapdaemonresources_nfs41_open;
         entry->u.Open.EaBuffer = NULL;
         entry->u.Open.EaMdl = NULL;
+        entry->destroy = NULL;
         break;
     case NFS41_SYSOP_COLLAPSE_OPEN:
         entry->marshal = marshal_nfs41_collapse_open;
         entry->unmarshal = NULL;
+        entry->destroy = NULL;
         break;
     case NFS41_SYSOP_CLEANUP_FOBX:
         entry->marshal = marshal_nfs41_cleanup_fobx;
         entry->unmarshal = NULL;
         entry->unmapdaemonresources = NULL;
+        entry->destroy = NULL;
         break;
     case NFS41_SYSOP_CLOSE:
         entry->marshal = marshal_nfs41_close;
         entry->unmarshal = NULL;
         entry->unmapdaemonresources = NULL;
+        entry->destroy = NULL;
         break;
     case NFS41_SYSOP_READ:
     case NFS41_SYSOP_WRITE:
@@ -472,16 +480,19 @@ NTSTATUS nfs41_UpcallCreate(
         entry->unmarshal = unmarshal_nfs41_rw;
         entry->unmapdaemonresources = unmapdaemonresources_nfs41_rw;
         entry->u.ReadWrite.buf = NULL;
+        entry->destroy = NULL;
         break;
     case NFS41_SYSOP_LOCK:
         entry->marshal = marshal_nfs41_lock;
         entry->unmarshal = NULL;
         entry->unmapdaemonresources = NULL;
+        entry->destroy = NULL;
         break;
     case NFS41_SYSOP_UNLOCK:
         entry->marshal = marshal_nfs41_unlock;
         entry->unmarshal = NULL;
         entry->unmapdaemonresources = NULL;
+        entry->destroy = NULL;
         break;
     case NFS41_SYSOP_DIR_QUERY:
         entry->marshal = marshal_nfs41_dirquery;
@@ -489,55 +500,66 @@ NTSTATUS nfs41_UpcallCreate(
         entry->unmapdaemonresources = unmapdaemonresources_nfs41_dirquery;
         entry->u.QueryFile.mdl_buf = NULL;
         entry->u.QueryFile.mdl = NULL;
+        entry->destroy = NULL;
         break;
     case NFS41_SYSOP_FILE_QUERY:
         entry->marshal = marshal_nfs41_filequery;
         entry->unmarshal = unmarshal_nfs41_getattr;
         entry->unmapdaemonresources = NULL;
+        entry->destroy = NULL;
         break;
     case NFS41_SYSOP_FILE_SET:
     case NFS41_SYSOP_FILE_SET_AT_CLEANUP:
         entry->marshal = marshal_nfs41_fileset;
         entry->unmarshal = unmarshal_nfs41_setattr;
+        entry->destroy = destroy_nfs41_setfileinfo;
         break;
     case NFS41_SYSOP_EA_SET:
         entry->marshal = marshal_nfs41_easet;
         entry->unmarshal = unmarshal_nfs41_easet;
         entry->unmapdaemonresources = NULL;
+        entry->destroy = NULL;
         break;
     case NFS41_SYSOP_EA_GET:
         entry->marshal = marshal_nfs41_eaget;
         entry->unmarshal = unmarshal_nfs41_eaget;
         entry->unmapdaemonresources = NULL;
+        entry->destroy = NULL;
         break;
     case NFS41_SYSOP_REPARSE_GET:
         entry->marshal = marshal_nfs41_reparse_get;
         entry->unmarshal = unmarshal_nfs41_get_reparse;
         entry->unmapdaemonresources = NULL;
+        entry->destroy = NULL;
         break;
     case NFS41_SYSOP_REPARSE_SET:
         entry->marshal = marshal_nfs41_reparse_set;
         entry->unmarshal = unmarshal_nfs41_set_reparse;
         entry->unmapdaemonresources = NULL;
+        entry->destroy = NULL;
         break;
     case NFS41_SYSOP_VOLUME_QUERY:
         entry->marshal = marshal_nfs41_volume;
         entry->unmarshal = unmarshal_nfs41_volume;
+        entry->destroy = NULL;
         break;
     case NFS41_SYSOP_ACL_QUERY:
         entry->marshal = marshal_nfs41_getacl;
         entry->unmarshal = unmarshal_nfs41_getacl;
         entry->unmapdaemonresources = NULL;
+        entry->destroy = NULL;
         break;
     case NFS41_SYSOP_ACL_SET:
         entry->marshal = marshal_nfs41_setacl;
         entry->unmarshal = unmarshal_nfs41_setacl;
         entry->unmapdaemonresources = NULL;
+        entry->destroy = NULL;
         break;
     case NFS41_SYSOP_FSCTL_QUERYALLOCATEDRANGES:
         entry->marshal = marshal_nfs41_queryallocatedranges;
         entry->unmarshal = unmarshal_nfs41_queryallocatedranges;
         entry->unmapdaemonresources = unmapdaemonresources_nfs41_queryallocatedranges;
+        entry->destroy = destroy_nfs41_queryallocatedranges;
         entry->u.QueryAllocatedRanges.Buffer = NULL;
         entry->u.QueryAllocatedRanges.BufferMdl = NULL;
         break;
@@ -545,17 +567,20 @@ NTSTATUS nfs41_UpcallCreate(
         entry->marshal = marshal_nfs41_setzerodata;
         entry->unmarshal = unmarshal_nfs41_setzerodata;
         entry->unmapdaemonresources = NULL;
+        entry->destroy = NULL;
         break;
     case NFS41_SYSOP_FSCTL_DUPLICATE_DATA:
     case NFS41_SYSOP_FSCTL_OFFLOAD_DATACOPY:
         entry->marshal = marshal_nfs41_duplicatedata;
         entry->unmarshal = unmarshal_nfs41_duplicatedata;
         entry->unmapdaemonresources = NULL;
+        entry->destroy = NULL;
         break;
     case NFS41_SYSOP_FSCTL_QUERY_IDMAP_INFO:
         entry->marshal = marshal_nfs41_queryidmapinfo;
         entry->unmarshal = unmarshal_nfs41_queryidmapinfo;
         entry->unmapdaemonresources = unmapdaemonresources_nfs41_queryidmapinfo;
+        entry->destroy = destroy_nfs41_queryidmapinfo;
         entry->u.QueryIdmapInfo.Buffer = NULL;
         entry->u.QueryIdmapInfo.BufferMdl = NULL;
         break;
@@ -563,15 +588,18 @@ NTSTATUS nfs41_UpcallCreate(
         entry->marshal = marshal_nfs41_querydelegationinfo;
         entry->unmarshal = unmarshal_nfs41_querydelegationinfo;
         entry->unmapdaemonresources = NULL;
+        entry->destroy = NULL;
         break;
     case NFS41_SYSOP_FSCTL_REQUEST_DELEGATION:
         entry->marshal = marshal_nfs41_requestdelegation;
         entry->unmarshal = unmarshal_nfs41_requestdelegation;
         entry->unmapdaemonresources = NULL;
+        entry->destroy = NULL;
         break;
     case NFS41_SYSOP_FSCTL_RETURN_DELEGATION:
         entry->marshal = marshal_nfs41_returndelegationinfo;
         entry->unmarshal = NULL;
+        entry->destroy = NULL;
         break;
     default:
         print_error("nfs41_UpcallCreate: "
@@ -647,6 +675,10 @@ void nfs41_UpcallDestroy(nfs41_updowncall_entry *entry)
 {
     if (!entry)
         return;
+
+    if (entry->destroy != NULL) {
+        entry->destroy(entry);
+    }
 
     KeClearEvent(&entry->cond);
 
@@ -926,21 +958,6 @@ NTSTATUS nfs41_downcall(
             (long long)cur->kxid);
         if (cur->unmapdaemonresources != NULL) {
             cur->unmapdaemonresources(cur);
-        }
-        switch(cur->opcode) {
-#ifdef NFS41_DRIVER_MARK_OVERWRITTEN_LINKRENAME_DST_PATH_SRVOPEN_AS_STALE
-        case NFS41_SYSOP_FILE_SET:
-        case NFS41_SYSOP_FILE_SET_AT_CLEANUP:
-            if ((cur->u.SetFile.InfoClass == FileRenameInformation) ||
-                (cur->u.SetFile.InfoClass == FileLinkInformation)) {
-                if (cur->u.SetFile.linkrename_stale_dst.path.Buffer != NULL) {
-                    RtlFreeUnicodeString(
-                        &cur->u.SetFile.linkrename_stale_dst.path);
-                    cur->u.SetFile.linkrename_stale_dst.path.Buffer = NULL;
-                }
-            }
-            break;
-#endif /* NFS41_DRIVER_MARK_OVERWRITTEN_LINKRENAME_DST_PATH_SRVOPEN_AS_STALE */
         }
         ExReleaseFastMutexUnsafe(&cur->lock);
         nfs41_RemoveEntry(DevExt->downcalllist.lock, cur);
