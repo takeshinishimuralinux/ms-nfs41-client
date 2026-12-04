@@ -74,6 +74,18 @@
 # - running java software via *.class or *.jar works fine, even on case-sensive filesystems
 #
 
+# Name: VisualSVN Server
+# Version: VisualSVN-Server-6.0.0
+# Installer: VisualSVN-Server-6.0.0-x64.msi
+# Download URL: https://www.visualsvn.com/files/VisualSVN-Server-6.0.0-x64.msi
+# Can use NFS for data storage: yes
+# Software can be installed on NFS: No, fails with "Could not set file security for file 'F:\test2\rmainz\software\bin\'"
+# Notes:
+# - storing SVN repository data requires "NetworkService"/uid=20 user and
+# "NetworkService"/gid=20 accounts on the NFS server
+# - FIXME: Installation error "Could not set file security for file 'F:\test2\rmainz\software\bin\'"
+# may be just a missing user/group account on the NFS server
+#
 
 
 # EOF.
