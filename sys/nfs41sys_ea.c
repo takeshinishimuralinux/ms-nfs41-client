@@ -404,7 +404,7 @@ NTSTATUS nfs41_SetEaInformation(
 #endif
         entry->u.SetEa.mode = attrs->mode;
     } else {
-        entry->u.SetEa.mode = 0;
+        entry->u.SetEa.mode = (UINT32)-1;
         status = IoCheckEaBufferValidity(eainfo, buflen, &error_offset);
         if (status) {
             DbgP("nfs41_SetEaInformation: "
@@ -434,7 +434,8 @@ NTSTATUS nfs41_SetEaInformation(
     status = map_setea_error(entry->fs_error);
     if (!status) {
         nfs41_fcb->changeattr = entry->changeattr;
-        nfs41_fcb->mode = entry->u.SetEa.mode;
+        if (entry->u.SetEa.mode != (UINT32)-1)
+            nfs41_fcb->mode = entry->u.SetEa.mode;
     }
 out:
     if (entry) {

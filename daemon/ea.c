@@ -253,7 +253,8 @@ static int handle_setexattr(void *daemon_context, nfs41_upcall *upcall)
     nfs41_delegation_return(state->session, &state->file,
         OPEN_DELEGATE_READ, FALSE);
 
-    if ((ea->EaNameLength == EA_NFSV3ATTRIBUTES_LEN) &&
+    if ((args->mode != (uint32_t)-1) &&
+        (ea->EaNameLength == EA_NFSV3ATTRIBUTES_LEN) &&
         (!memcmp(EA_NFSV3ATTRIBUTES, ea->EaName, ea->EaNameLength))) {
         nfs41_file_info info;
         stateid_arg stateid;
