@@ -517,14 +517,18 @@ NTSTATUS nfs41_UpcallCreate(
     case NFS41_SYSOP_EA_SET:
         entry->marshal = marshal_nfs41_easet;
         entry->unmarshal = unmarshal_nfs41_easet;
-        entry->unmapdaemonresources = NULL;
+        entry->unmapdaemonresources = unmapdaemonresources_nfs41_easet;
         entry->destroy = NULL;
+        entry->u.SetEa.mdl = NULL;
+        entry->u.SetEa.mdl_buf = NULL;
         break;
     case NFS41_SYSOP_EA_GET:
         entry->marshal = marshal_nfs41_eaget;
         entry->unmarshal = unmarshal_nfs41_eaget;
-        entry->unmapdaemonresources = NULL;
+        entry->unmapdaemonresources = unmapdaemonresources_nfs41_eaget;
         entry->destroy = NULL;
+        entry->u.QueryEa.mdl = NULL;
+        entry->u.QueryEa.mdl_buf = NULL;
         break;
     case NFS41_SYSOP_REPARSE_GET:
         entry->marshal = marshal_nfs41_reparse_get;

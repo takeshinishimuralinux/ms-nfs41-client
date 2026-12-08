@@ -40,14 +40,6 @@
 #endif /* NFS41_DRIVER_WINSTREAMS_SUPPORT */
 
 /*
- * Compile safeguard to see whether |NFS4_EASIZE+header| will still fit into
- * |UPCALL_BUF_SIZE|
- */
-#if (NFS4_EASIZE+1024) > UPCALL_BUF_SIZE
-#error NFS4_EASIZE does not fit into UPCALL_BUF_SIZE
-#endif
-
-/*
  * |WIN_NFS4_EA_NAME_PREFIX| - Prefix for Windows EAs in NFSv4
  * named attribute namespace
  *
@@ -60,7 +52,7 @@
  */
 #define WIN_NFS4_EA_NAME_PREFIX "win32.ea."
 #define WIN_NFS4_EA_NAME_PREFIX_LEN (9)
-
+#define WIN_NFS4_EA_VALUE_MAX 0xFFFF
 
 #define EALVL 2 /* dprintf level for extended attribute logging */
 
@@ -93,14 +85,6 @@ static int set_ea_value(
         (int)ea->EaNameLength,
         ea->EaName);
 
-    /* don't allow values larger than NFS4_EASIZE */
-    if (ea->EaValueLength > NFS4_EASIZE) {
-        eprintf("set_ea_value: "
-            "trying to write extended attribute value of size %d, "
-            "max allowed %d\n", ea->EaValueLength, NFS4_EASIZE);
-        status = NFS4ERR_FBIG;
-        goto out;
-    }
     /* remove the file on empty value */
     if (ea->EaValueLength == 0) {
         nfs41_component name;
@@ -152,18 +136,16 @@ out:
     return status;
 }
 
-/* Is this a NFS extended attribute (commonly used by Cygwin) ? */
-static bool is_nfs_ea(
-    PFILE_FULL_EA_INFORMATION ea)
+static
+bool is_cygwin_nfsea_name(const char *restrict name, size_t len)
 {
-    return (((ea->EaNameLength == EA_NFSV3ATTRIBUTES_LEN) &&
-            (!memcmp(EA_NFSV3ATTRIBUTES, ea->EaName, ea->EaNameLength)))
-        || ((ea->EaNameLength == EA_NFSACTONLINK_LEN) &&
-            (!memcmp(EA_NFSACTONLINK, ea->EaName, ea->EaNameLength)))
-        || ((ea->EaNameLength == EA_NFSSYMLINKTARGETNAME_LEN) &&
-            (!memcmp(EA_NFSSYMLINKTARGETNAME, ea->EaName, ea->EaNameLength))));
+    return ((len == EA_NFSV3ATTRIBUTES_LEN) &&
+        (memcmp(name, EA_NFSV3ATTRIBUTES, len) == 0)) ||
+        ((len == EA_NFSACTONLINK_LEN) &&
+        (memcmp(name, EA_NFSACTONLINK, len) == 0)) ||
+        ((len == EA_NFSSYMLINKTARGETNAME_LEN) &&
+        (memcmp(name, EA_NFSSYMLINKTARGETNAME, len) == 0));
 }
-
 
 int nfs41_ea_set(
     IN nfs41_open_state *state,
@@ -174,14 +156,14 @@ int nfs41_ea_set(
 
     status = nfs41_rpc_openattr(state->session, &state->file, TRUE, &attrdir.fh);
     if (status) {
-        eprintf("nfs41_ea_set: "
+        eprintf("nfs41_ea_set(state->path.path='%s'): "
             "nfs41_rpc_openattr() failed with error '%s'\n",
-            nfs_error_string(status));
+            state->path.path, nfs_error_string(status));
         goto out;
     }
 
     while (status == NFS4_OK) {
-        if (!is_nfs_ea(ea))
+        if (!is_cygwin_nfsea_name(ea->EaName, ea->EaNameLength))
             status = set_ea_value(state->session, &attrdir, &state->owner, ea);
 
         if (ea->NextEntryOffset == 0)
@@ -206,27 +188,30 @@ static int parse_setexattr(
     if (status) goto out;
     status = safe_read(&buffer, &length, &args->buf_len, sizeof(args->buf_len));
     if (status) goto out;
-    status = get_safe_read_bufferpos(&buffer, &length,
-        args->buf_len, (const void **)&args->buf);
+    status = safe_read(&buffer, &length, &args->buf, sizeof(args->buf));
     if (status) goto out;
 
     EASSERT(length == 0);
 
-    DPRINTF(1, ("parsing NFS41_SYSOP_EA_SET: mode=0%o\n", args->mode));
+    DPRINTF(1,
+        ("parsing NFS41_SYSOP_EA_SET: "
+        "buf=0xp,buf_len=%ld,mode=0%lo\n",
+        args->buf, (long)args->buf_len, (long)args->mode));
 out:
     return status;
 }
 
 static int handle_setexattr(void *daemon_context, nfs41_upcall *upcall)
 {
-    int status;
+    int status = NFS4_OK;
     setexattr_upcall_args *args = &upcall->args.setexattr;
     nfs41_open_state *state = upcall->state_ref;
     PFILE_FULL_EA_INFORMATION ea =
         (PFILE_FULL_EA_INFORMATION)args->buf;
 
-    if (ea == NULL) {
-        eprintf("handle_setexattr: ea==NULL\n");
+    if ((ea == NULL) && (args->mode == (uint32_t)-1)) {
+        eprintf("handle_setexattr(state->path.path='%s'): no EA and no mode\n",
+            state->path.path);
         status = ERROR_INVALID_PARAMETER;
         goto out;
     }
@@ -242,9 +227,9 @@ static int handle_setexattr(void *daemon_context, nfs41_upcall *upcall)
      */
     if (is_stream_path_fh(&state->file)) {
         DPRINTF(0,
-            ("handle_setexattr(name='%.*s'): "
+            ("handle_setexattr(state->path.path='%s'): "
             "Setting EA with stream name not implemented yet\n",
-            (int)state->file.name.len, state->file.name.name));
+            state->path.path));
         return ERROR_NOT_SUPPORTED;
     }
 #endif /* NFS41_DRIVER_WINSTREAMS_SUPPORT */
@@ -253,9 +238,7 @@ static int handle_setexattr(void *daemon_context, nfs41_upcall *upcall)
     nfs41_delegation_return(state->session, &state->file,
         OPEN_DELEGATE_READ, FALSE);
 
-    if ((args->mode != (uint32_t)-1) &&
-        (ea->EaNameLength == EA_NFSV3ATTRIBUTES_LEN) &&
-        (!memcmp(EA_NFSV3ATTRIBUTES, ea->EaName, ea->EaNameLength))) {
+    if (args->mode != (uint32_t)-1) {
         nfs41_file_info info;
         stateid_arg stateid;
 
@@ -268,17 +251,27 @@ static int handle_setexattr(void *daemon_context, nfs41_upcall *upcall)
 
         status = nfs41_setattr(state->session, &state->file, &stateid, &info);
         if (status) {
-            DPRINTF(1, ("nfs41_setattr() failed with error '%s'.\n",
+            DPRINTF(1,
+                ("nfs41_setattr(state->path.path='%s') failed, nfserror='%s'\n",
+                state->path.path,
                 nfs_error_string(status)));
             goto out;
         }
 
         EASSERT(bitmap_isset(&info.attrmask, 0, FATTR4_WORD0_CHANGE));
         args->changeattr = info.change;
-        goto out;
     }
 
-    status = nfs41_ea_set(state, ea);
+    if (ea != NULL) {
+        if (!state->file.fh.superblock->nfs_namedattr_support) {
+            status = ERROR_EAS_NOT_SUPPORTED;
+            goto out;
+        }
+
+        status = nfs41_ea_set(state, ea);
+
+        /* FIXME: We should get |FATTR4_WORD0_CHANGE| here... */
+    }
 out:
     return nfs_to_windows_error(status, ERROR_NOT_SUPPORTED);
 }
@@ -316,6 +309,8 @@ static int parse_getexattr(
     status = get_safe_read_bufferpos(&buffer, &length,
         args->ealist_len, (const void **)&args->ealist);
     if (status) goto out;
+    status = safe_read(&buffer, &length, &args->buf, sizeof(args->buf));
+    if (status) goto out;
 
     EASSERT(length == 0);
 
@@ -328,8 +323,9 @@ out:
 #define ALIGNED_EASIZE(len) \
     (align4(sizeof(FILE_GET_EA_INFORMATION) + (len)))
 
+
 static uint32_t calculate_ea_list_length(
-    IN const unsigned char *position,
+    IN const unsigned char *restrict position,
     IN uint32_t remaining)
 {
     const nfs41_readdir_entry *entry;
@@ -340,7 +336,10 @@ static uint32_t calculate_ea_list_length(
 
         if ((entry->name_len > WIN_NFS4_EA_NAME_PREFIX_LEN) &&
             (memcmp(entry->name,
-                WIN_NFS4_EA_NAME_PREFIX, WIN_NFS4_EA_NAME_PREFIX_LEN) == 0)) {
+                WIN_NFS4_EA_NAME_PREFIX, WIN_NFS4_EA_NAME_PREFIX_LEN) == 0) &&
+            !is_cygwin_nfsea_name(
+                entry->name + WIN_NFS4_EA_NAME_PREFIX_LEN,
+                entry->name_len - WIN_NFS4_EA_NAME_PREFIX_LEN)) {
             length +=
                 ALIGNED_EASIZE(entry->name_len-WIN_NFS4_EA_NAME_PREFIX_LEN);
         }
@@ -355,8 +354,8 @@ static uint32_t calculate_ea_list_length(
 }
 
 static void populate_ea_list(
-    IN const unsigned char *position,
-    OUT PFILE_GET_EA_INFORMATION ea_list)
+    IN const unsigned char *restrict position,
+    OUT PFILE_GET_EA_INFORMATION restrict ea_list)
 {
     const nfs41_readdir_entry *entry;
     PFILE_GET_EA_INFORMATION ea = ea_list;
@@ -368,7 +367,10 @@ static void populate_ea_list(
 
         if ((entry->name_len > WIN_NFS4_EA_NAME_PREFIX_LEN) &&
             (memcmp(entry->name,
-                WIN_NFS4_EA_NAME_PREFIX, WIN_NFS4_EA_NAME_PREFIX_LEN) == 0)) {
+                WIN_NFS4_EA_NAME_PREFIX, WIN_NFS4_EA_NAME_PREFIX_LEN) == 0) &&
+            !is_cygwin_nfsea_name(
+                entry->name + WIN_NFS4_EA_NAME_PREFIX_LEN,
+                entry->name_len - WIN_NFS4_EA_NAME_PREFIX_LEN)) {
             is_win_ea = true;
         }
         else {
@@ -513,13 +515,11 @@ static int get_ea_value(
         goto out;
     }
 
-    if (info.size > NFS4_EASIZE) {
+    if (info.size > WIN_NFS4_EA_VALUE_MAX) {
+        eprintf("get_ea_value(ea_name='%s'): EA size %llu exceeds maximum %u\n",
+            prefixed_name, (unsigned long long)info.size,
+            (unsigned int)WIN_NFS4_EA_VALUE_MAX);
         status = NFS4ERR_FBIG;
-        eprintf("get_ea_value: "
-            "EA value for '%s' longer than maximum %u "
-            "(%llu bytes), returning '%s'\n",
-            prefixed_name, NFS4_EASIZE,
-            info.size, nfs_error_string(status));
         goto out_close;
     }
 
@@ -527,7 +527,7 @@ static int get_ea_value(
     diff = (uint32_t)(buffer - (unsigned char*)ea);
 
     /* make sure we have room for the value */
-    if (length < diff + info.size) {
+    if ((info.size > length) || (diff > (length - info.size))) {
         *needed = (uint32_t)(sizeof(FILE_FULL_EA_INFORMATION) +
             ea->EaNameLength + info.size);
         status = NFS4ERR_TOOSMALL;
@@ -544,7 +544,7 @@ static int get_ea_value(
     }
     if (!eof) {
         *needed = (uint32_t)(sizeof(FILE_FULL_EA_INFORMATION) +
-            ea->EaNameLength + NFS4_EASIZE);
+            ea->EaNameLength + info.size);
         status = NFS4ERR_TOOSMALL;
         goto out_close;
     }
@@ -584,6 +584,9 @@ static int overflow_error(
     if (prev) {
         /* unlink the overflowing entry, but copy the entries that fit */
         prev->NextEntryOffset = 0;
+        args->buf_len = (uint32_t)((unsigned char *)prev - args->buf) +
+            FIELD_OFFSET(FILE_FULL_EA_INFORMATION, EaName) +
+            prev->EaNameLength + 1 + prev->EaValueLength;
         args->overflow = ERROR_BUFFER_OVERFLOW;
     } else {
         /* no entries fit; return only the length needed */
@@ -599,15 +602,15 @@ static int overflow_error(
 
 static int get_cygwin_symlink_ea(
     IN nfs41_open_state *state,
-    IN const PFILE_GET_EA_INFORMATION query,
-    IN OUT getexattr_upcall_args *args)
+    IN const FILE_GET_EA_INFORMATION *restrict query,
+    OUT PFILE_FULL_EA_INFORMATION ea,
+    IN uint32_t remaining,
+    OUT uint32_t *restrict needed)
 {
-    PFILE_FULL_EA_INFORMATION ea = (PFILE_FULL_EA_INFORMATION)args->buf;
     char target[NFS41_MAX_PATH_LEN];
     uint32_t target_len;
     uint32_t header_len = FIELD_OFFSET(FILE_FULL_EA_INFORMATION, EaName) +
         query->EaNameLength + 1;
-    uint32_t needed;
     int status = NO_ERROR;
     int wc_len;
 
@@ -622,8 +625,8 @@ static int get_cygwin_symlink_ea(
             NFS41_MAX_PATH_LEN, target, &target_len);
     }
     if (status) {
-        eprintf("get_cygwin_symlink_ea: "
-            "nfs41_readlink() for filename='%s' failed with '%s'\n",
+        eprintf("get_cygwin_symlink_ea(state->path.path='%s'): "
+            "nfs41_readlink() failed with '%s'\n",
             state->path.path, nfs_error_string(status));
         return map_symlink_errors(status);
     }
@@ -631,15 +634,20 @@ static int get_cygwin_symlink_ea(
     wc_len = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
         target, (int)target_len, NULL, 0);
     if ((target_len != 0) && (wc_len == 0)) {
-        eprintf("get_cygwin_symlink_ea: "
+        eprintf("get_cygwin_symlink_ea(state->path.path='%s'): "
             "MultiByteToWideChar() failed, lasterr=%d\n",
-            (int)GetLastError());
+            state->path.path, (int)GetLastError());
         return ERROR_INVALID_DATA;
     }
 
-    needed = header_len + (uint32_t)wc_len * sizeof(wchar_t);
-    if (args->buf_len < needed)
-        return overflow_error(args, NULL, needed);
+    if (((uint32_t)wc_len * sizeof(wchar_t)) > WIN_NFS4_EA_VALUE_MAX) {
+        eprintf("get_cygwin_symlink_ea(state->path.path='%s'): value exceeds EA maximum\n",
+            state->path.path);
+        return ERROR_FILE_TOO_LARGE;
+    }
+    *needed = header_len + (uint32_t)wc_len * sizeof(wchar_t);
+    if (remaining < *needed)
+        return NFS4ERR_TOOSMALL;
 
     ea->NextEntryOffset = 0;
     ea->Flags = 0;
@@ -656,7 +664,6 @@ static int get_cygwin_symlink_ea(
             return ERROR_INVALID_DATA;
     }
 
-    args->buf_len = needed;
     return NO_ERROR;
 }
 
@@ -681,32 +688,67 @@ static int handle_getexattr(void *daemon_context, nfs41_upcall *upcall)
      */
     if (is_stream_path_fh(&state->file)) {
         DPRINTF(0,
-            ("handle_getexattr(name='%.*s'): "
+            ("handle_getexattr(state->path.path='%s'): "
             "Getting EA with stream name not implemented yet\n",
-            (int)state->file.name.len, state->file.name.name));
+            state->path.path));
         return ERROR_NOT_SUPPORTED;
     }
 #endif /* NFS41_DRIVER_WINSTREAMS_SUPPORT */
 
-    /* returned ea information can't exceed the downcall buffer size */
-    if (args->buf_len > UPCALL_BUF_SIZE - 2 * sizeof(uint32_t))
-        args->buf_len = UPCALL_BUF_SIZE - 2 * sizeof(uint32_t);
-
-    args->buf = malloc(args->buf_len);
-    if (args->buf == NULL) {
-        status = ERROR_NOT_ENOUGH_MEMORY;
-        goto out;
+    if ((args->buf_len != 0) && (args->buf == NULL)) {
+        eprintf("handle_getexattr(state->path.path='%s'): "
+            "missing output mapping\n",
+            state->path.path);
+        return ERROR_INVALID_PARAMETER;
     }
 
-    /* NfsSymlinkTargetName is a synthetic Cygwin EA, not an NFS named attr */
-    if ((query != NULL) &&
-        (query->EaNameLength == EA_NFSSYMLINKTARGETNAME_LEN) &&
-        (memcmp(query->EaName, EA_NFSSYMLINKTARGETNAME,
-            EA_NFSSYMLINKTARGETNAME_LEN) == 0)) {
-        return get_cygwin_symlink_ea(state, query, args);
+    /*
+     * "Synthetic" Cygwin/SFU Nfs* EAs never require NFS OPENATTR.
+     * In a mixed query, OPENATTR is needed only if at least one ordinary
+     * EA is requested
+     */
+    bool need_openattr;
+    if (query != NULL) {
+        PFILE_GET_EA_INFORMATION first;
+        bool nfsv3attr;
+        bool nfssymlinkattr;
+
+        need_openattr = false;
+
+        for (first = query ; ; query = (PFILE_GET_EA_INFORMATION)EA_NEXT_ENTRY(query)) {
+            nfsv3attr =
+                ((query->EaNameLength == EA_NFSV3ATTRIBUTES_LEN) &&
+                (memcmp(query->EaName, EA_NFSV3ATTRIBUTES, query->EaNameLength) == 0));
+            nfssymlinkattr =
+                ((query->EaNameLength == EA_NFSSYMLINKTARGETNAME_LEN) &&
+                (memcmp(query->EaName, EA_NFSSYMLINKTARGETNAME, query->EaNameLength) == 0));
+            if ((nfsv3attr == false) && (nfssymlinkattr == false)) {
+                need_openattr = true;
+                break;
+            }
+            if (query->NextEntryOffset == 0)
+                break;
+        }
+
+        query = (PFILE_GET_EA_INFORMATION)first;
+    }
+    else {
+        need_openattr = true;
     }
 
-    status = nfs41_rpc_openattr(state->session, &state->file, FALSE, &parent.fh);
+    if (need_openattr) {
+        if (!state->file.fh.superblock->nfs_namedattr_support) {
+            status = ERROR_EAS_NOT_SUPPORTED;
+            goto out;
+        }
+
+        status = nfs41_rpc_openattr(state->session,
+            &state->file, FALSE, &parent.fh);
+    }
+    else {
+        status = NFS4_OK;
+    }
+
     if (status == NFS4ERR_NOENT) { /* no named attribute directory */
         DPRINTF(EALVL,
             ("no named attribute directory for '%s'\n",
@@ -716,8 +758,9 @@ static int handle_getexattr(void *daemon_context, nfs41_upcall *upcall)
             goto out;
         }
     } else if (status) {
-        eprintf("handle_getexattr: "
+        eprintf("handle_getexattr(state->path.path='%s'): "
             "nfs41_rpc_openattr() failed with '%s'\n",
+            state->path.path,
             nfs_error_string(status));
         status = nfs_to_windows_error(status, ERROR_EAS_NOT_SUPPORTED);
         goto out;
@@ -760,26 +803,53 @@ static int handle_getexattr(void *daemon_context, nfs41_upcall *upcall)
     remaining = args->buf_len;
 
     for (;;) {
+        bool synthetic_symlink = false;
         /* make sure we have room for at least the name */
-        needed = sizeof(FILE_FULL_EA_INFORMATION) + query->EaNameLength;
+        needed = FIELD_OFFSET(FILE_FULL_EA_INFORMATION, EaName) +
+            query->EaNameLength + 1;
         if (needed > remaining) {
-            status = overflow_error(args, prev, needed + NFS4_EASIZE);
+            status = overflow_error(args, prev, needed);
             goto out;
         }
 
         ea->EaNameLength = query->EaNameLength;
         (void)memcpy(ea->EaName, query->EaName, ea->EaNameLength);
+        ea->EaName[ea->EaNameLength] = '\0';
         ea->Flags = 0;
 
-        /* read the value from file */
-        status = get_ea_value(state->session, &parent,
-            &state->owner, ea, remaining, &needed);
+        if ((args->ealist != NULL) &&
+            ((query->EaNameLength == EA_NFSV3ATTRIBUTES_LEN) &&
+            (memcmp(query->EaName, EA_NFSV3ATTRIBUTES, query->EaNameLength) == 0))) {
+            needed = FIELD_OFFSET(FILE_FULL_EA_INFORMATION, EaName) +
+                query->EaNameLength + 1 + sizeof(nfs3_attrs);
+            if (needed > remaining) {
+                status = overflow_error(args, prev, needed);
+                goto out;
+            }
+            ea->EaName[query->EaNameLength] = '\0';
+            ea->EaValueLength = sizeof(nfs3_attrs);
+            memset(EA_VALUE(ea), 0, sizeof(nfs3_attrs));
+            status = NFS4_OK;
+        } else if ((args->ealist != NULL) &&
+            ((query->EaNameLength == EA_NFSSYMLINKTARGETNAME_LEN) &&
+            (memcmp(query->EaName, EA_NFSSYMLINKTARGETNAME, query->EaNameLength) == 0))) {
+            synthetic_symlink = true;
+            status = get_cygwin_symlink_ea(state, query, ea,
+                remaining, &needed);
+        } else {
+            status = get_ea_value(state->session, &parent,
+                &state->owner, ea, remaining, &needed);
+        }
         if (status == NFS4ERR_TOOSMALL) {
             status = overflow_error(args, prev, needed);
             goto out;
         }
         if (status) {
-            status = nfs_to_windows_error(status, ERROR_EA_FILE_CORRUPT);
+            if (!synthetic_symlink)
+                status = nfs_to_windows_error(status, ERROR_EA_FILE_CORRUPT);
+            eprintf("handle_getexattr(state->path.path='%s'): "
+                "EA query failed: %d\n",
+                state->path.path, status);
             goto out_free;
         }
 
@@ -805,7 +875,9 @@ static int handle_getexattr(void *daemon_context, nfs41_upcall *upcall)
     }
 
     ea->NextEntryOffset = 0;
-    args->buf_len -= remaining;
+    args->buf_len = (uint32_t)((unsigned char *)ea - args->buf) +
+        FIELD_OFFSET(FILE_FULL_EA_INFORMATION, EaName) +
+        ea->EaNameLength + 1 + ea->EaValueLength;
 out:
     if (args->ealist == NULL) { /* update the ea index */
         EnterCriticalSection(&state->ea.lock);
@@ -820,8 +892,6 @@ out:
     return status;
 
 out_free:
-    free(args->buf);
-    args->buf = NULL;
     goto out;
 }
 
@@ -850,10 +920,7 @@ static int marshall_getexattr(
         goto out;
     }
 
-    status = safe_write(&buffer, length, args->buf, args->buf_len);
-    if (status) goto out;
 out:
-    free(args->buf);
     return status;
 }
 

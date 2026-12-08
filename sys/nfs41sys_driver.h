@@ -331,6 +331,8 @@ typedef struct _updowncall_entry {
             UINT32 mode;
             PVOID buf;
             ULONG buf_len;
+            PMDL mdl;
+            PVOID mdl_buf;
         } SetEa;
         struct {
             PVOID EaList;
@@ -341,6 +343,9 @@ typedef struct _updowncall_entry {
             BOOLEAN RestartScan;
             PVOID buf;
             ULONG buf_len;
+            ULONG capacity;
+            PMDL mdl;
+            PVOID mdl_buf;
         } QueryEa;
         struct {
             USHORT reparsebufferlen;
@@ -809,6 +814,8 @@ NTSTATUS marshal_nfs41_dirquery(
 NTSTATUS unmarshal_nfs41_dirquery(
     nfs41_updowncall_entry *restrict cur,
     const unsigned char *restrict *restrict buf);
+void unmapdaemonresources_nfs41_easet(nfs41_updowncall_entry *restrict entry);
+void unmapdaemonresources_nfs41_eaget(nfs41_updowncall_entry *restrict entry);
 void unmapdaemonresources_nfs41_dirquery(
     nfs41_updowncall_entry *restrict cur);
 void print_debug_filedirquery_header(

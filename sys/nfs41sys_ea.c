@@ -68,6 +68,24 @@
 #include "nfs41sys_driver.h"
 #include "nfs41sys_util.h"
 
+void unmapdaemonresources_nfs41_easet(nfs41_updowncall_entry *restrict entry)
+{
+    if (entry->u.SetEa.mdl_buf != NULL) {
+        NTSTATUS status = nfs41_UnmapLockedKernelPagesInNfsDaemonAddressSpace(
+            entry->u.SetEa.mdl_buf, entry->u.SetEa.mdl);
+        if (status != STATUS_SUCCESS)
+            DbgP("unmapdaemonresources_nfs41_easet: unmap failed: 0x%lx\n", (long)status);
+        entry->u.SetEa.mdl_buf = NULL;
+    }
+}
+void unmapdaemonresources_nfs41_eaget(nfs41_updowncall_entry *restrict entry)
+{
+    if (entry->u.QueryEa.mdl_buf != NULL) {
+        (void)nfs41_UnmapLockedKernelPagesInNfsDaemonAddressSpace(
+            entry->u.QueryEa.mdl_buf, entry->u.QueryEa.mdl);
+    }
+}
+
 NTSTATUS marshal_nfs41_easet(
     nfs41_updowncall_entry *restrict entry,
     unsigned char *restrict buf,
@@ -83,7 +101,7 @@ NTSTATUS marshal_nfs41_easet(
         goto out;
     tmp += *len;
 
-    header_len = *len + sizeof(ULONG) + entry->u.SetEa.buf_len + sizeof(DWORD);
+    header_len = *len + sizeof(DWORD) + sizeof(ULONG) + sizeof(PVOID);
     if (header_len > buf_len) {
         DbgP("marshal_nfs41_easet: "
             "upcall buffer too small: header_len(=%ld) > buf_len(=%ld)\n",
@@ -96,8 +114,17 @@ NTSTATUS marshal_nfs41_easet(
     tmp += sizeof(DWORD);
     UPDOWNCALL_MEMCPY(tmp, &entry->u.SetEa.buf_len, sizeof(ULONG));
     tmp += sizeof(ULONG);
-    UPDOWNCALL_MEMCPY(tmp, entry->u.SetEa.buf, entry->u.SetEa.buf_len);
-    tmp += entry->u.SetEa.buf_len;
+    if (entry->u.SetEa.mdl != NULL) {
+        status = nfs41_MapLockedPagesInNfsDaemonAddressSpace(
+            &entry->u.SetEa.mdl_buf, entry->u.SetEa.mdl,
+            MmCached, NormalPagePriority|MdlMappingNoExecute);
+        if (status != STATUS_SUCCESS) {
+            DbgP("marshal_nfs41_easet: map failed: 0x%lx\n", (long)status);
+            goto out;
+        }
+    }
+    UPDOWNCALL_MEMCPY(tmp, &entry->u.SetEa.mdl_buf, sizeof(PVOID));
+    tmp += sizeof(PVOID);
 
     *len = (ULONG)(tmp - buf);
     if (*len != header_len) {
@@ -108,10 +135,12 @@ NTSTATUS marshal_nfs41_easet(
     }
 
 #ifdef DEBUG_MARSHAL_DETAIL
-    DbgP("marshal_nfs41_easet: filename='%wZ', buflen=%d mode=0x%x\n",
+    DbgP("marshal_nfs41_easet: "
+        "filename='%wZ',buflen=%d,buf=0x%p,mode=0%lo\n",
         entry->filename,
         (int)entry->u.SetEa.buf_len,
-        (int)entry->u.SetEa.mode);
+        entry->u.SetEa.buf,
+        (long)entry->u.SetEa.mode);
 #endif
 out:
     return status;
@@ -141,7 +170,7 @@ NTSTATUS marshal_nfs41_eaget(
     tmp += *len;
 
     header_len = *len + 3 * sizeof(ULONG) +
-        entry->u.QueryEa.EaListLength + 2 * sizeof(BOOLEAN);
+        entry->u.QueryEa.EaListLength + 2 * sizeof(BOOLEAN) + sizeof(PVOID);
 
     if (header_len > buf_len) {
         DbgP("marshal_nfs41_eaget: "
@@ -167,6 +196,17 @@ NTSTATUS marshal_nfs41_eaget(
         tmp += entry->u.QueryEa.EaListLength;
     }
 
+    if (entry->u.QueryEa.mdl != NULL) {
+        status = nfs41_MapLockedPagesInNfsDaemonAddressSpace(
+            &entry->u.QueryEa.mdl_buf, entry->u.QueryEa.mdl,
+            MmCached, NormalPagePriority|MdlMappingNoExecute);
+        if (status != STATUS_SUCCESS) {
+            DbgP("marshal_nfs41_eaget: map failed: 0x%lx\n", (long)status);
+            goto out;
+        }
+    }
+    UPDOWNCALL_MEMCPY(tmp, &entry->u.QueryEa.mdl_buf, sizeof(PVOID));
+    tmp += sizeof(PVOID);
     *len = (ULONG)(tmp - buf);
     if (*len != header_len) {
         DbgP("marshal_nfs41_eaget: *len(=%ld) != header_len(=%ld)\n",
@@ -193,10 +233,10 @@ NTSTATUS unmarshal_nfs41_eaget(
     *buf += sizeof(ULONG);
     UPDOWNCALL_MEMCPY(&cur->u.QueryEa.buf_len, *buf, sizeof(ULONG));
     *buf += sizeof(ULONG);
-    if ((cur->fs_error == ERROR_SUCCESS) &&
+    if ((cur->u.QueryEa.buf_len > cur->u.QueryEa.capacity) &&
         (cur->u.QueryEa.Overflow != ERROR_INSUFFICIENT_BUFFER)) {
-        UPDOWNCALL_MEMCPY(cur->u.QueryEa.buf, *buf, cur->u.QueryEa.buf_len);
-        *buf += cur->u.QueryEa.buf_len;
+        DbgP("unmarshal_nfs41_eaget: length exceeds capacity\n");
+        cur->marshall_error = ERROR_INSUFFICIENT_BUFFER;
     }
 
     return STATUS_SUCCESS;
@@ -297,10 +337,10 @@ NTSTATUS map_setea_error(
     case ERROR_NETNAME_DELETED:         return STATUS_NETWORK_NAME_DELETED;
     case ERROR_FILE_TOO_LARGE:          return STATUS_EA_TOO_LARGE;
     case ERROR_BUFFER_OVERFLOW:         return STATUS_BUFFER_OVERFLOW;
-    case STATUS_BUFFER_TOO_SMALL:
     case ERROR_INSUFFICIENT_BUFFER:     return STATUS_BUFFER_TOO_SMALL;
     case ERROR_INVALID_EA_HANDLE:       return STATUS_NONEXISTENT_EA_ENTRY;
     case ERROR_NO_MORE_FILES:           return STATUS_NO_MORE_EAS;
+    case ERROR_EAS_NOT_SUPPORTED:       return STATUS_EAS_NOT_SUPPORTED;
     case ERROR_EA_FILE_CORRUPT:         return STATUS_EA_CORRUPT_ERROR;
     case ERROR_DISK_FULL:               return STATUS_DISK_FULL;
     case ERROR_DISK_QUOTA_EXCEEDED:     return STATUS_DISK_QUOTA_EXCEEDED;
@@ -320,8 +360,6 @@ NTSTATUS check_nfs41_setea_args(
     NTSTATUS status;
     __notnull PNFS41_V_NET_ROOT_EXTENSION pVNetRootContext =
         NFS41GetVNetRootExtension(RxContext->pRelevantSrvOpen->pVNetRoot);
-    __notnull NFS41_FILE_FS_ATTRIBUTE_INFORMATION *FsAttrs =
-        &pVNetRootContext->FsAttrs;
     __notnull PFILE_FULL_EA_INFORMATION ea =
         (PFILE_FULL_EA_INFORMATION)RxContext->Info.Buffer;
 
@@ -332,21 +370,14 @@ NTSTATUS check_nfs41_setea_args(
         status = STATUS_INVALID_PARAMETER;
         goto out;
     }
-    if (AnsiStrEq(&NfsActOnLink, ea->EaName, ea->EaNameLength) ||
-        AnsiStrEq(&NfsSymlinkTargetName, ea->EaName, ea->EaNameLength)) {
-        status = STATUS_INVALID_PARAMETER; /* only allowed on create */
-        goto out;
-    }
-    /* ignore cygwin EAs when checking support */
-    if (!(FsAttrs->FileSystemAttributes & FILE_SUPPORTS_EXTENDED_ATTRIBUTES)
-        && !AnsiStrEq(&NfsV3Attributes, ea->EaName, ea->EaNameLength)) {
-        status = STATUS_EAS_NOT_SUPPORTED;
-        goto out;
-    }
+
     if ((RxContext->pRelevantSrvOpen->DesiredAccess & FILE_WRITE_EA) == 0) {
+        print_error("check_nfs41_setattr_args: "
+            "(DesiredAccess & FILE_WRITE_EA) == 0\n");
         status = STATUS_ACCESS_DENIED;
         goto out;
     }
+
     if (pVNetRootContext->read_only) {
         print_error("check_nfs41_setattr_args: Read-only mount\n");
         status = STATUS_MEDIA_WRITE_PROTECTED;
@@ -365,7 +396,6 @@ NTSTATUS nfs41_SetEaInformation(
     nfs41_updowncall_entry *entry = NULL;
     __notnull PFILE_FULL_EA_INFORMATION eainfo =
         (PFILE_FULL_EA_INFORMATION)RxContext->Info.Buffer;
-    nfs3_attrs *attrs = NULL;
     ULONG buflen = RxContext->CurrentIrpSp->Parameters.SetEa.Length, error_offset;
     __notnull PMRX_SRV_OPEN SrvOpen = RxContext->pRelevantSrvOpen;
     __notnull PNFS41_SRV_OPEN nfs41_srvopen = NFS41GetSrvOpenExtension(SrvOpen);
@@ -396,27 +426,76 @@ NTSTATUS nfs41_SetEaInformation(
         &entry);
     if (status) goto out;
 
-    if (AnsiStrEq(&NfsV3Attributes, eainfo->EaName, eainfo->EaNameLength)) {
-        attrs = (nfs3_attrs *)(eainfo->EaName + eainfo->EaNameLength + 1);
-#ifdef DEBUG_EA_SET
-        print_nfs3_attrs(attrs);
-        DbgP("old mode is 0%o new mode is 0%o\n", nfs41_fcb->mode, attrs->mode);
-#endif
-        entry->u.SetEa.mode = attrs->mode;
-    } else {
-        entry->u.SetEa.mode = (UINT32)-1;
-        status = IoCheckEaBufferValidity(eainfo, buflen, &error_offset);
-        if (status) {
-            DbgP("nfs41_SetEaInformation: "
-                "status(=0x%lx)=IoCheckEaBufferValidity"
-                "(eainfo=0x%p, buflen=%lu, &(error_offset=%d))\n",
-                (long)status, (void *)eainfo, buflen,
-                (int)error_offset);
+    status = IoCheckEaBufferValidity(eainfo, buflen, &error_offset);
+    if (status != STATUS_SUCCESS) {
+        DbgP("nfs41_SetEaInformation: invalid EA list: 0x%lx at %ld\n",
+            (long)status, (long)error_offset);
+        goto out;
+    }
+
+    entry->u.SetEa.mode = (UINT32)-1;
+
+    /*
+     * Walk the EA entries, check Nfs* entries and extract POSIX "mode" ...
+     */
+    {
+        ULONG offset;
+        PFILE_FULL_EA_INFORMATION ea;
+
+        for (offset = 0 ;; offset += ea->NextEntryOffset) {
+            ea = (PFILE_FULL_EA_INFORMATION)(((PUCHAR)eainfo) + offset);
+
+            if (AnsiStrEq(&NfsV3Attributes, ea->EaName, ea->EaNameLength)) {
+                nfs3_attrs nfs3attrs_value;
+
+                if (ea->EaValueLength != sizeof(nfs3_attrs)) {
+                    status = STATUS_INVALID_PARAMETER;
+                    DbgP("nfs41_SetEaInformation: "
+                        "invalid NfsV3Attributes size=%ld\n",
+                        (long)ea->EaValueLength);
+                    goto out;
+                }
+
+                /*
+                 * Extract POSIX "mode"
+                 * (we have to copy the |attrs_value| value to
+                 * avoid unaligned accesses)
+                 */
+                (void)memcpy(&nfs3attrs_value,
+                    (ea->EaName + ea->EaNameLength + 1),
+                    sizeof(nfs3attrs_value));
+                entry->u.SetEa.mode = nfs3attrs_value.mode;
+            }
+            else if (AnsiStrEq(&NfsActOnLink, ea->EaName, ea->EaNameLength)) {
+                DbgP("nfs41_SetEaInformation: "
+                    "NfsActOnLink only allowed on create\n");
+                status = STATUS_INVALID_PARAMETER;
+                goto out;
+            }
+            else if (AnsiStrEq(&NfsSymlinkTargetName, ea->EaName, ea->EaNameLength)) {
+                DbgP("nfs41_SetEaInformation: "
+                    "NfsSymlinkTargetName only allowed on create\n");
+                status = STATUS_INVALID_PARAMETER;
+                goto out;
+            }
+
+            if (ea->NextEntryOffset == 0)
+                break;
+        }
+    }
+
+    entry->u.SetEa.buf = eainfo;
+    entry->u.SetEa.buf_len = ((entry->u.SetEa.mode != (UINT32)-1) &&
+        (eainfo->NextEntryOffset == 0)) ? 0 : buflen;
+    if (entry->u.SetEa.buf_len != 0) {
+        /* RDBSS owns the locked input MDL and its lifetime */
+        entry->u.SetEa.mdl = RxContext->CurrentIrp->MdlAddress;
+        if (entry->u.SetEa.mdl == NULL) {
+            DbgP("nfs41_SetEaInformation: missing locked input MDL\n");
+            status = STATUS_INVALID_USER_BUFFER;
             goto out;
         }
     }
-    entry->u.SetEa.buf = eainfo;
-    entry->u.SetEa.buf_len = buflen;
 
     status = nfs41_UpcallWaitForReply(DevExt, entry, pVNetRootContext->timeout);
     if (status) {
@@ -464,29 +543,10 @@ NTSTATUS check_nfs41_queryea_args(
     IN PRX_CONTEXT RxContext)
 {
     NTSTATUS status;
-    __notnull PNFS41_V_NET_ROOT_EXTENSION pVNetRootContext =
-        NFS41GetVNetRootExtension(RxContext->pRelevantSrvOpen->pVNetRoot);
-    __notnull NFS41_FILE_FS_ATTRIBUTE_INFORMATION *FsAttrs =
-        &pVNetRootContext->FsAttrs;
-    PFILE_GET_EA_INFORMATION ea = (PFILE_GET_EA_INFORMATION)
-            RxContext->CurrentIrpSp->Parameters.QueryEa.EaList;
 
     status = check_nfs41_dirquery_args(RxContext);
     if (status) goto out;
 
-    if (!(FsAttrs->FileSystemAttributes & FILE_SUPPORTS_EXTENDED_ATTRIBUTES)) {
-        if (ea == NULL) {
-            status = STATUS_EAS_NOT_SUPPORTED;
-            goto out;
-        }
-        /* ignore cygwin EAs when checking support */
-        if (!AnsiStrEq(&NfsV3Attributes, ea->EaName, ea->EaNameLength) &&
-            !AnsiStrEq(&NfsActOnLink, ea->EaName, ea->EaNameLength) &&
-            !AnsiStrEq(&NfsSymlinkTargetName, ea->EaName, ea->EaNameLength)) {
-            status = STATUS_EAS_NOT_SUPPORTED;
-            goto out;
-        }
-    }
     if ((RxContext->pRelevantSrvOpen->DesiredAccess & FILE_READ_EA) == 0) {
         status = STATUS_ACCESS_DENIED;
         goto out;
@@ -495,12 +555,15 @@ out:
     return status;
 }
 
-NTSTATUS QueryCygwinEA(
+NTSTATUS QuerySingleCygwinEA(
     IN OUT PRX_CONTEXT RxContext,
     IN PFILE_GET_EA_INFORMATION query,
     OUT PFILE_FULL_EA_INFORMATION info)
 {
     NTSTATUS status = STATUS_NONEXISTENT_EA_ENTRY;
+    PNFS41_DEVICE_EXTENSION restrict DevExt =
+        NFS41GetDeviceExtensionFromRxContext(RxContext);
+    PNFS41_FCB nfs41_fcb = NFS41GetFcbExtension(RxContext->pFcb);
 
     if (query == NULL)
         goto out;
@@ -508,7 +571,7 @@ NTSTATUS QueryCygwinEA(
     if (AnsiStrEq(&NfsV3Attributes, query->EaName, query->EaNameLength)) {
         nfs3_attrs attrs;
 
-        const LONG LengthRequired = sizeof(FILE_FULL_EA_INFORMATION) +
+        LONG LengthRequired = sizeof(FILE_FULL_EA_INFORMATION) +
             NfsV3Attributes.Length + sizeof(nfs3_attrs) - sizeof(CHAR);
         if (LengthRequired > RxContext->Info.LengthRemaining) {
             status = STATUS_BUFFER_TOO_SMALL;
@@ -517,7 +580,9 @@ NTSTATUS QueryCygwinEA(
         }
 
         create_nfs3_attrs(
-            NFS41GetDeviceExtensionFromRxContext(RxContext), &attrs, NFS41GetFcbExtension(RxContext->pFcb));
+            DevExt,
+            &attrs,
+            nfs41_fcb);
 #ifdef DEBUG_EA_QUERY
         print_nfs3_attrs(&attrs);
 #endif
@@ -536,7 +601,6 @@ NTSTATUS QueryCygwinEA(
     }
 
     if (AnsiStrEq(&NfsActOnLink, query->EaName, query->EaNameLength)) {
-
         const LONG LengthRequired = sizeof(FILE_FULL_EA_INFORMATION) +
             query->EaNameLength - sizeof(CHAR);
         if (LengthRequired > RxContext->Info.LengthRemaining) {
@@ -568,6 +632,7 @@ NTSTATUS nfs41_QueryEaInformation(
     PFILE_GET_EA_INFORMATION query = (PFILE_GET_EA_INFORMATION)
             RxContext->CurrentIrpSp->Parameters.QueryEa.EaList;
     ULONG buflen = RxContext->CurrentIrpSp->Parameters.QueryEa.Length;
+    __notnull PNFS41_FCB nfs41_fcb = NFS41GetFcbExtension(RxContext->pFcb);
     __notnull PMRX_SRV_OPEN SrvOpen = RxContext->pRelevantSrvOpen;
     __notnull PNFS41_SRV_OPEN nfs41_srvopen = NFS41GetSrvOpenExtension(SrvOpen);
     __notnull PNFS41_V_NET_ROOT_EXTENSION pVNetRootContext =
@@ -589,11 +654,18 @@ NTSTATUS nfs41_QueryEaInformation(
     status = check_nfs41_queryea_args(RxContext);
     if (status) goto out;
 
-    /* handle queries for cygwin EAs */
-    status = QueryCygwinEA(RxContext, query,
-        (PFILE_FULL_EA_INFORMATION)RxContext->Info.Buffer);
-    if (status != STATUS_NONEXISTENT_EA_ENTRY)
-        goto out;
+#if 1
+    /*
+     * Fast path for queries requesting a single Cygwin EA
+     * (without doing a daemon upcall) ...
+     */
+    if ((query != NULL) && (query->NextEntryOffset == 0)) {
+        status = QuerySingleCygwinEA(RxContext, query,
+            (PFILE_FULL_EA_INFORMATION)RxContext->Info.Buffer);
+        if (status != STATUS_NONEXISTENT_EA_ENTRY)
+            goto out;
+    }
+#endif
 
     status = nfs41_UpcallCreate(DevExt,
         NFS41_SYSOP_EA_GET, &nfs41_srvopen->sec_ctx,
@@ -604,6 +676,15 @@ NTSTATUS nfs41_QueryEaInformation(
 
     entry->u.QueryEa.buf_len = buflen;
     entry->u.QueryEa.buf = RxContext->Info.Buffer;
+    entry->u.QueryEa.capacity = buflen;
+    entry->u.QueryEa.mdl = RxContext->CurrentIrp->MdlAddress;
+
+    if ((buflen != 0) && (entry->u.QueryEa.mdl == NULL)) {
+        DbgP("nfs41_QueryEaInformation: missing locked MDL\n");
+        status = STATUS_INVALID_USER_BUFFER;
+        goto out;
+    }
+
     entry->u.QueryEa.EaList = query;
     entry->u.QueryEa.EaListLength = query == NULL ? 0 :
         RxContext->QueryEa.UserEaListLength;
@@ -619,6 +700,69 @@ NTSTATUS nfs41_QueryEaInformation(
         goto out;
     }
 
+    if ((entry->fs_error == ERROR_SUCCESS) &&
+        (entry->u.QueryEa.Overflow != ERROR_INSUFFICIENT_BUFFER)) {
+        ULONG offset = 0;
+        ULONG returned = entry->u.QueryEa.buf_len;
+        if (returned > buflen) {
+            DbgP("nfs41_QueryEaInformation: response exceeds buffer\n");
+            status = STATUS_INVALID_NETWORK_RESPONSE;
+            goto out;
+        }
+
+        /*
+         * Walk EA array, check consistency and fill out Nfs3Attr data...
+         */
+        while (offset < returned) {
+            PFILE_FULL_EA_INFORMATION ea = (PFILE_FULL_EA_INFORMATION)
+                ((PUCHAR)RxContext->Info.Buffer + offset);
+            ULONG header = FIELD_OFFSET(FILE_FULL_EA_INFORMATION, EaName);
+            ULONG used;
+            if ((returned - offset) < header) {
+                status = STATUS_EA_CORRUPT_ERROR;
+                goto out;
+            }
+            used = header + ea->EaNameLength + 1 + ea->EaValueLength;
+            if ((used > (returned - offset)) ||
+                (ea->EaName[ea->EaNameLength] != '\0')) {
+                status = STATUS_EA_CORRUPT_ERROR;
+                goto out;
+            }
+
+            /*
+             * Fill out the Nfs3Attr data - the userland daemon only added 0x00
+             * placeholder data here...
+             */
+            if (AnsiStrEq(&NfsV3Attributes, ea->EaName, ea->EaNameLength)) {
+                nfs3_attrs nfs3attrs_value;
+
+                if (ea->EaValueLength != sizeof(nfs3_attrs)) {
+                    status = STATUS_EA_CORRUPT_ERROR;
+                    goto out;
+                }
+
+                create_nfs3_attrs(DevExt,
+                    &nfs3attrs_value,
+                    nfs41_fcb);
+                /* Copy value because destination might be unaligned */
+                (void)memcpy((ea->EaName + ea->EaNameLength + 1),
+                    &nfs3attrs_value,
+                    sizeof(nfs3attrs_value));
+            }
+
+            if (ea->NextEntryOffset == 0)
+                break;
+            if ((ea->NextEntryOffset < used) ||
+                (ea->NextEntryOffset > (returned - offset)) ||
+                ((ea->NextEntryOffset & 3) != 0)) {
+                status = STATUS_EA_CORRUPT_ERROR;
+                goto out;
+            }
+
+            offset += ea->NextEntryOffset;
+        }
+    }
+
     if (entry->fs_error == ERROR_SUCCESS) {
         switch (entry->u.QueryEa.Overflow) {
         case ERROR_INSUFFICIENT_BUFFER:
@@ -631,7 +775,10 @@ NTSTATUS nfs41_QueryEaInformation(
             RxContext->IoStatusBlock.Status = STATUS_SUCCESS;
             break;
         }
+
         RxContext->InformationToReturn = entry->u.QueryEa.buf_len;
+        if (entry->u.QueryEa.buf_len <= buflen)
+            RxContext->Info.LengthRemaining = buflen - entry->u.QueryEa.buf_len;
 #ifdef ENABLE_TIMINGS
         InterlockedIncrement(&DevExt->timings.getexattr.sops);
         InterlockedAdd64(&DevExt->timings.getexattr.size,
