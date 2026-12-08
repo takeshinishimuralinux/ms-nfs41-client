@@ -1377,8 +1377,9 @@ NTSTATUS nfs41_OffloadWrite(
     /*
      * Peel |offloadcontext_entry| pointer from token...
      */
-    unvalidated_src_oce =
-        *((void **)(&(((STORAGE_OFFLOAD_TOKEN *)(&owi->Token[0]))->Token[0])));
+    (void)memcpy(&unvalidated_src_oce,
+        &owi->Token[FIELD_OFFSET(STORAGE_OFFLOAD_TOKEN, Token)],
+        sizeof(unvalidated_src_oce));
 #ifdef DEBUG_FSCTL_OFFLOAD_READWRITE
     DbgP("nfs41_OffloadWrite: "
         "unvalidated_src_oce=0x%p\n", unvalidated_src_oce);

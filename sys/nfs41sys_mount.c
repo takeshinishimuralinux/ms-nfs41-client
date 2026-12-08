@@ -1617,19 +1617,20 @@ NTSTATUS nfs41_GetConnectionInfoFromBuffer(
     }
 
     ptr = Buffer;
-    NameLength = *(PUSHORT)ptr;
-    ptr += sizeof(USHORT);
-    EaPadding = *(PUSHORT)ptr;
-    ptr += sizeof(USHORT);
-    EaLength = *(PULONG)ptr;
-    ptr += sizeof(ULONG);
+    UPDOWNCALL_MEMCPY(&NameLength, ptr, sizeof(NameLength));
+    ptr += sizeof(NameLength);
+    UPDOWNCALL_MEMCPY(&EaPadding, ptr, sizeof(EaPadding));
+    ptr += sizeof(EaPadding);
+    UPDOWNCALL_MEMCPY(&EaLength, ptr, sizeof(EaLength));
+    ptr += sizeof(EaLength);
 
     /* validate buffer length */
     BufferLenExpected = sizeof(USHORT) + sizeof(USHORT) + sizeof(ULONG) +
         NameLength + EaPadding + EaLength;
     if (BufferLen != BufferLenExpected) {
         status = STATUS_BAD_NETWORK_NAME;
-        print_error("Received buffer of length %lu, but expected %lu bytes.\n",
+        print_error("nfs41_GetConnectionInfoFromBuffer: "
+            "Received buffer of length %lu, but expected %lu bytes\n",
             BufferLen, BufferLenExpected);
         pConnectionName->Length = pConnectionName->MaximumLength = 0;
         *ppEaBuffer = NULL;
