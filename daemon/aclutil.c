@@ -1265,6 +1265,28 @@ int map_dacl_2_nfs4acl(
             tmp_pointer += sizeof(ACCESS_MASK) + sizeof(ACE_HEADER);
             ace_sid = tmp_pointer;
 
+#if 1
+            /*
+             * FIXME: "OWNER RIGHTS@" (S-1-3-4) has no exact NFSv4
+             * equivalent. Skipping ALLOW ACEs loses permissions.
+             * Never skip DENY ACEs: That could grant extra access...
+             */
+            if (IsWellKnownSid(ace_sid, WinCreatorOwnerRightsSid)) {
+                if (ace->AceType == ACCESS_ALLOWED_ACE_TYPE) {
+                    DPRINTF(0, ("map_dacl_2_nfs4acl: "
+                        "FIXME: skipping OWNER RIGHTS ALLOW ACE "
+                        "(S-1-3-4), win_i=%d\n", win_i));
+                    continue;
+                }
+
+                eprintf("map_dacl_2_nfs4acl: "
+                    "OWNER RIGHTS DENY ACE (S-1-3-4) "
+                    "cannot be safely translated, win_i=%d\n", win_i);
+                status = ERROR_NOT_SUPPORTED;
+                goto out_free;
+            }
+#endif
+
 #ifdef NFS41_DRIVER_ACLS_SETACL_SKIP_WINNULLSID_ACES
             if (IsWellKnownSid(ace_sid, WinNullSid)) {
                 /*
