@@ -291,6 +291,9 @@ NFSv4.2/NFSv4.1 filesystem driver for Windows 10/11 & Windows Server
   - MariaDB (including sparse file support for [page
     compression](https://dev.mysql.com/doc/refman/8.4/en/innodb-page-compression.html))
 
+  - MicroSoft [SQL
+    server](https://www.microsoft.com/en-us/evalcenter/evaluate-sql-server-2022)
+
   - Windows IIS [FTP
     server](https://learn.microsoft.com/en-us/iis/publish/using-the-ftp-service/scenario-build-an-ftp-site-on-iis)
 

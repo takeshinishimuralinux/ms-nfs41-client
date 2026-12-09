@@ -1010,6 +1010,67 @@ PATH="$PWD/bin" /cygdrive/c/Windows/system32/cmd.exe /C $'.\\bin\\bash.exe -x -c
 
 
 #
+# Microsoft SQL Server 2022 testing
+#
+
+#### Setup:
+1. Install EXE from https://www.microsoft.com/en-us/evalcenter/evaluate-sql-server-2022
+2. Make sure the idmapper can map Win32 user+group "NT Service\MSSQLSERVER"
+3. Make sure the NFS server has user+group entries for "MSSQLSERVER@nfsdomain"
+with the same NFS uid and NFS gid used by the idmapper output for the NFS
+server.
+4. Run tests:
+Example script:
+---- snip ----
+$ cat demo1.sql
+USE master;
+GO
+
+CREATE DATABASE demo1
+ON PRIMARY (
+    NAME = demo1_data,
+    FILENAME = 'F:\test2\mssql\demo1\demo1.mdf'
+)
+LOG ON (
+    NAME = demo1_log,
+    FILENAME = 'F:\test2\mssql\demo1\demo1_log.ldf'
+);
+GO
+
+USE demo1;
+GO
+
+CREATE TABLE testdata (
+    id INT PRIMARY KEY,
+    data VARCHAR(100) NOT NULL
+);
+GO
+
+DECLARE @i INT = 1;
+
+WHILE @i <= 100
+BEGIN
+    INSERT INTO testdata (id, data)
+    VALUES (@i, CONCAT('data', @i));
+
+    SET @i = @i + 1;
+END;
+GO
+
+SELECT * FROM testdata ORDER BY id;
+GO
+/* EOF */
+---- snip ----
+
+---- snip ----
+# Execute the tests with:
+sqlcmd -S localhost -E -b -i demo1.sql
+# Remove the test database with:
+sqlcmd -S localhost -E -b -Q "ALTER DATABASE demo1 SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE demo1;"
+---- snip ----
+
+
+#
 # MariaDB testing
 #
 

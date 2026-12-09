@@ -99,6 +99,11 @@ function setup_windows_builtin_accounts
 	#   DE: TrustedInstaller@NT SERVICE
 	#   FR: TrustedInstaller@NT SERVICE
 	#
+	# "MSSQLSERVER" (user+group SID is 'S-1-5-80-3880718306-3832830129-1677859214-2598158968-1052248003'):
+	#   EN: MSSQLSERVER@NT Service
+	#   DE: MSSQLSERVER@NT Service
+	#   FR: MSSQLSERVER@NT Service
+	#
 
 	set -o nounset
 
@@ -195,6 +200,19 @@ function setup_windows_builtin_accounts
 				['freebsd']="TrustedInstaller@${c.idmap_config.nfsdomain}"
 				['solaris']="TrustedInstaller@${c.idmap_config.nfsdomain}"
 				['linux']="TrustedInstaller@${c.idmap_config.nfsdomain}"
+			)
+		)
+		['MSSQLSERVER']=(
+			sid='S-1-5-80-3880718306-3832830129-1677859214-2598158968-1052248003'
+			localuid=329667 # Static Cygwin uid derived from the service SID
+			nfsuid=329667
+			typeset -A localised_names=(
+				['windows/en']='MSSQLSERVER@NT Service'
+				['windows/de']='MSSQLSERVER@NT Service'
+				['windows/fr']='MSSQLSERVER@NT Service'
+				['freebsd']="MSSQLSERVER@${c.idmap_config.nfsdomain}"
+				['solaris']="MSSQLSERVER@${c.idmap_config.nfsdomain}"
+				['linux']="MSSQLSERVER@${c.idmap_config.nfsdomain}"
 			)
 		)
 	)
@@ -318,6 +336,19 @@ function setup_windows_builtin_accounts
 				['freebsd']="TrustedInstaller@${c.idmap_config.nfsdomain}"
 				['solaris']="TrustedInstaller@${c.idmap_config.nfsdomain}"
 				['linux']="TrustedInstaller@${c.idmap_config.nfsdomain}"
+			)
+		)
+		['MSSQLSERVER']=(
+			sid='S-1-5-80-3880718306-3832830129-1677859214-2598158968-1052248003'
+			localgid=329667 # Static Cygwin gid derived from the service SID
+			nfsgid=329667
+			typeset -A localised_names=(
+				['windows/en']='MSSQLSERVER@NT Service'
+				['windows/de']='MSSQLSERVER@NT Service'
+				['windows/fr']='MSSQLSERVER@NT Service'
+				['freebsd']="MSSQLSERVER@${c.idmap_config.nfsdomain}"
+				['solaris']="MSSQLSERVER@${c.idmap_config.nfsdomain}"
+				['linux']="MSSQLSERVER@${c.idmap_config.nfsdomain}"
 			)
 		)
 	)
