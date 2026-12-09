@@ -55,6 +55,33 @@ typedef struct {
     const wchar_t *path;
 } idmappathset;
 
+
+/*
+ * Windows account names are case-insensitive (e.g. "NT SERVICE" and
+ * "NT Service" can be used in the same system).
+ * The wrappers below should handle that.
+ *
+ * FIXME:
+ * - |_strnicmp()| only works for ASCII. |_mbicmp()| might be better
+ * if the process's code page would be UTF-8, but that new in Windows 10
+ * (e.g. this does not work in Windows 8.1)
+ * - Performance: Maybe it is better to maintain a separate buffer
+ * where we maintain an uppercase version of the win32 account
+ * name to we can use |memcmp()| ?
+ */
+static __forceinline
+int win32accountnamencmp(const char *s1, const char *s2, size_t count)
+{
+    return _strnicmp(s1, s2, count);
+}
+
+static __forceinline
+int win32accountnamecmp(const char *s1, const char *s2)
+{
+    return _stricmp(s1, s2);
+}
+
+
 bool init_cygwin_idmapper_globals(const wchar_t *argv0)
 {
     /*
@@ -966,7 +993,11 @@ bool cmp_by_win32name(const struct idmapcache_node *restrict node, const void *r
     if (search_str->len != node->entry.win32name.len) {
         return false;
     }
-    return memcmp(node->entry.win32name.buf, search_str->buf, search_str->len) == 0;
+
+    return (win32accountnamencmp(
+        node->entry.win32name.buf,
+        search_str->buf,
+        search_str->len) == 0);
 }
 
 static
@@ -1201,7 +1232,7 @@ idmapcache_entry *nfs41_idmap_user_lookup_by_win32name(struct idmap_context *con
             nfsowner,
             (long)nfsuid));
 
-        if (strcmp(name, localname) != 0) {
+        if (win32accountnamecmp(name, localname) != 0) {
             eprintf("nfs41_idmap_user_lookup_by_win32name: "
             "idmapper internal error, query name(='%s') != localname(='%s')\n",
             name, localname);
@@ -1518,7 +1549,7 @@ idmapcache_entry *nfs41_idmap_group_lookup_by_win32name(struct idmap_context *co
             nfsownergroup,
             (long)nfsgid));
 
-        if (strcmp(name, localname) != 0) {
+        if (win32accountnamecmp(name, localname) != 0) {
             eprintf("nfs41_idmap_group_lookup_by_win32name: "
             "idmapper internal error, query name(='%s') != localname(='%s')\n",
             name, localname);

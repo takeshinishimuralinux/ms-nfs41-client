@@ -939,7 +939,8 @@ function dispatch_lookup
 				# getent passwd accepts numeric uids too, so continue below
 			else
 				for s in "${!c.localusers[@]}" ; do
-					if [[ "${c.localusers["$s"].localaccountname}" == "${c.name}" ]] ; then
+					# Win32 account names are case-insensitive; ~(Fi) == grep -F -i
+					if [[ "${c.localusers["$s"].localaccountname}" == ~(Fi)"${c.name}" ]] ; then
 						print -v c.localusers["$s"]
 						return 0
 					fi
@@ -992,7 +993,8 @@ function dispatch_lookup
 				# getent group accepts numeric gids too, so continue below
 			else
 				for s in "${!c.localgroups[@]}" ; do
-					if [[ "${c.localgroups["$s"].localgroupname}" == "${c.name}" ]] ; then
+					# Win32 account names are case-insensitive; ~(Fi) == grep -F -i
+					if [[ "${c.localgroups["$s"].localgroupname}" == ~(Fi)"${c.name}" ]] ; then
 						print -v c.localgroups["$s"]
 						return 0
 					fi
