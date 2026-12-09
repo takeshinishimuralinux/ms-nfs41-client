@@ -126,7 +126,7 @@ int map_current_user_to_ids(IN OUT struct idmap_context *idmapper,
 
     if (user_ie == NULL) {
         eprintf("map_current_user_to_ids: "
-                "nfs41_idmap_user_lookup_by_nfsname(username='%s') failed\n",
+                "nfs41_idmap_user_lookup_by_win32name(username='%s') failed\n",
                 username);
         status = ERROR_NONE_MAPPED;
         goto out;
@@ -134,8 +134,7 @@ int map_current_user_to_ids(IN OUT struct idmap_context *idmapper,
 
     if (group_ie == NULL) {
         eprintf("map_current_user_to_ids: "
-                "nfs41_idmap_group_lookup_by_nfsname(pgroupname='%s') failed, "
-                "returning 'nobody'/'nogroup' defaults\n",
+                "nfs41_idmap_group_lookup_by_win32name(pgroupname='%s') failed\n",
                 pgroupname);
         status = ERROR_NONE_MAPPED;
         goto out;
