@@ -203,7 +203,7 @@ int cygwin_getent_passwd(
     }
 
     if (!subcmd_readcmdoutput(script_pipe,
-        buff, sizeof(buff), &num_buff_read)) {
+        buff, sizeof(buff)-1, &num_buff_read)) {
         DPRINTF(0,
             ("cygwin_getent_passwd(mode='%s',cfgname='%s',name='%s'): "
             "subcmd_readcmdoutput() failed\n",
@@ -462,7 +462,7 @@ int cygwin_getent_group(
     }
 
     if (!subcmd_readcmdoutput(script_pipe,
-        buff, sizeof(buff), &num_buff_read)) {
+        buff, sizeof(buff)-1, &num_buff_read)) {
         DPRINTF(0,
             ("cygwin_getent_group(mode='%s',cfgname='%s',name='%s'): "
             "subcmd_readcmdoutput() failed\n",
@@ -709,7 +709,7 @@ int cygwin_map_nfsserverspec2idmappercfgname(
     }
 
     if (!subcmd_readcmdoutput(script_pipe,
-        buff, sizeof(buff), &num_buff_read)) {
+        buff, sizeof(buff)-1, &num_buff_read)) {
         DPRINTF(0,
             ("cygwin_map_nfsserverspec2idmappercfgname"
             "(hostname='%s',port=%u,ispubnfs=%d): "
@@ -853,7 +853,7 @@ int cygwin_get_idmapconfig(
     }
 
     if (!subcmd_readcmdoutput(script_pipe,
-        buff, sizeof(buff), &num_buff_read)) {
+        buff, sizeof(buff)-1, &num_buff_read)) {
         DPRINTF(0,
             ("cygwin_get_idmapconfig(idmappercfgname='%s'): "
             "subcmd_readcmdoutput() failed\n",
