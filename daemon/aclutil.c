@@ -174,7 +174,7 @@ char *build_well_known_localised_nfs_grouplist(struct idmap_context *context)
         }
 
         idmapcache_entry *ie;
-        ie = nfs41_idmap_group_lookup_by_win32name(context, acc);
+        ie = nfs41_idmap_group_lookup_by_localgroup(context, acc);
         if (ie == NULL) {
             eprintf("build_well_known_localised_nfs_grouplist: "
                 "Cannot map entry for acc='%s'\n", acc);
@@ -957,7 +957,7 @@ int map_sid2nfs4ace_who(
 do_idmap_name:
         switch (sid_type) {
             case SidTypeUser:
-                ie = nfs41_idmap_user_lookup_by_win32name(idmapper, who_buf);
+                ie = nfs41_idmap_user_lookup_by_localuser(idmapper, who_buf);
                 if (ie != NULL) {
                     if (idmapper->config.use_numeric_uidgid) {
                         (void)_ltoa(ie->nfsid, who_out, 10);
@@ -979,7 +979,7 @@ do_idmap_name:
                 else {
                     DPRINTF(0,
                         ("map_sid2nfs4ace_who: "
-                        "nfs41_idmap_user_lookup_by_win32name(who_buf='%s') failed\n",
+                        "nfs41_idmap_user_lookup_by_localuser(who_buf='%s') failed\n",
                         who_buf));
                     status = ERROR_NOT_FOUND; /* FIXME: We need a better error code */
                     goto out;
@@ -987,7 +987,7 @@ do_idmap_name:
                 break;
             case SidTypeGroup:
             case SidTypeAlias: /* Treat |SidTypeAlias| as (local) group */
-                ie = nfs41_idmap_group_lookup_by_win32name(idmapper, who_buf);
+                ie = nfs41_idmap_group_lookup_by_localgroup(idmapper, who_buf);
                 if (ie != NULL) {
                     if (idmapper->config.use_numeric_uidgid) {
                         (void)_ltoa(ie->nfsid, who_out, 10);
@@ -1009,7 +1009,7 @@ do_idmap_name:
                 else {
                     DPRINTF(0,
                         ("map_sid2nfs4ace_who: "
-                        "nfs41_idmap_group_lookup_by_win32name(who_buf='%s') failed\n",
+                        "nfs41_idmap_group_lookup_by_localgroup(who_buf='%s') failed\n",
                         who_buf));
                     status = ERROR_NOT_FOUND; /* FIXME: We need a better error code */
                     goto out;
@@ -1062,7 +1062,7 @@ do_idmap_name:
                 if (unixuser_sid2uid(sid, &unixuser_uid)) {
                     idmapcache_entry *ie;
 
-                    ie = nfs41_idmap_user_lookup_by_localid(idmapper,
+                    ie = nfs41_idmap_user_lookup_by_localuid(idmapper,
                         unixuser_uid);
                     if (ie != NULL) {
                         strmemcpy(who_out, ie->nfsname.buf, ie->nfsname.len);
@@ -1088,7 +1088,7 @@ do_idmap_name:
                 if (unixgroup_sid2gid(sid, &unixgroup_gid)) {
                     idmapcache_entry *ie;
 
-                    ie = nfs41_idmap_group_lookup_by_localid(idmapper,
+                    ie = nfs41_idmap_group_lookup_by_localgid(idmapper,
                         unixgroup_gid);
                     if (ie != NULL) {
                         strmemcpy(who_out, ie->nfsname.buf, ie->nfsname.len);

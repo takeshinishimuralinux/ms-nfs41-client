@@ -905,7 +905,7 @@ idmapcache_entry *get_token_primarygroup_idmap_entry(
         ("get_token_primarygroup_idmap_entry: win32groupname='%s' "
         "is not a principal\n", win32groupname));
 
-    return nfs41_idmap_group_lookup_by_win32name(idmapper, win32groupname);
+    return nfs41_idmap_group_lookup_by_localgroup(idmapper, win32groupname);
 }
 
 #ifdef NFS41_DRIVER_SETGID_NEWGRP_SUPPORT_FIXUP

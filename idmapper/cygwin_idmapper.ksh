@@ -29,7 +29,7 @@
 # converts Windows { user, group, cygwin_uid, cygwin_gid } account information
 # from/to NFSv4.1 { owner, owner_group, uid, gid }
 #
-# Input is the query mode { lookup_user_by_localname, lookup_group_by_localgroup,
+# Input is the query mode { lookup_user_by_localuser, lookup_group_by_localgroup,
 # lookup_user_by_nfsserver_owner, lookup_group_by_nfsserver_owner_group }, output
 # is a ksh93 compound variable with both Windows and NFS account information.
 #
@@ -968,7 +968,7 @@ function dispatch_lookup
 			print -v c.idmap_config
 			return 0
 			;;
-		'lookup_user_by_localname')
+		'lookup_user_by_localuser')
 			#
 			# Try static info
 			#

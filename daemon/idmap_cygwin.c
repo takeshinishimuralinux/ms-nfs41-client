@@ -361,7 +361,7 @@ int cygwin_local_getent_passwd(
     uid_t *restrict res_nfsuid)
 {
     return cygwin_getent_passwd(
-        "lookup_user_by_localname",
+        "lookup_user_by_localuser",
         cfgname,
         name,
         res_localaccountname,
@@ -1197,13 +1197,13 @@ idmapcache_entry *idmapcache_lookup_by_nfsid(idmapcache_context *restrict ctx,
  * Public idmapper API
  */
 
-idmapcache_entry *nfs41_idmap_user_lookup_by_win32name(struct idmap_context *context,
+idmapcache_entry *nfs41_idmap_user_lookup_by_localuser(struct idmap_context *context,
     const char *restrict name)
 {
     idmapcache_entry *ie;
 
     DPRINTF(CYGWINIDLVL,
-        ("--> nfs41_idmap_user_lookup_by_win32name(name='%s')\n",
+        ("--> nfs41_idmap_user_lookup_by_localuser(name='%s')\n",
         name));
 
     ie = idmapcache_lookup_by_win32name(context->usercache, name);
@@ -1211,42 +1211,43 @@ idmapcache_entry *nfs41_idmap_user_lookup_by_win32name(struct idmap_context *con
         goto out;
     }
 
-    char localname[IDMAPCACHE_MAXNAME_LEN];
+    char localuser[IDMAPCACHE_MAXNAME_LEN];
     uid_t localuid;
     char nfsowner[IDMAPCACHE_MAXNAME_LEN];
     uid_t nfsuid;
 
     if (!cygwin_local_getent_passwd(context->config.configname,
         name,
-        localname,
+        localuser,
         &localuid,
         nfsowner,
         &nfsuid)) {
         DPRINTF(0,
-            ("nfs41_idmap_user_lookup_by_win32name(cfg='%s',name='%s'): "
-            "Adding user localname='%s',localuid=%ld,nfsowner='%s',nfsuid=%ld\n",
+            ("nfs41_idmap_user_lookup_by_localuser(cfg='%s',name='%s'): "
+            "Adding user localuser='%s',localuid=%ld,nfsowner='%s',nfsuid=%ld\n",
             context->config.configname,
             name,
-            localname,
+            localuser,
             (long)localuid,
             nfsowner,
             (long)nfsuid));
 
-        if (win32accountnamecmp(name, localname) != 0) {
-            eprintf("nfs41_idmap_user_lookup_by_win32name: "
-            "idmapper internal error, query name(='%s') != localname(='%s')\n",
-            name, localname);
+        if (win32accountnamecmp(name, localuser) != 0) {
+            eprintf("nfs41_idmap_user_lookup_by_localuser: "
+                "idmapper internal error, "
+                "query name(='%s') != localuser(='%s')\n",
+            name, localuser);
             goto out;
         }
 
         ie = idmapcache_add(context->usercache,
-            localname,
+            localuser,
             localuid,
             nfsowner,
             nfsuid);
         if (ie == NULL) {
             DPRINTF(0,
-                ("nfs41_idmap_user_lookup_by_win32name(name='%s'): "
+                ("nfs41_idmap_user_lookup_by_localuser(name='%s'): "
                 "idmapcache_add() failed\n",
                 name));
         }
@@ -1255,7 +1256,7 @@ idmapcache_entry *nfs41_idmap_user_lookup_by_win32name(struct idmap_context *con
 out:
     if (ie != NULL) {
         DPRINTF(CYGWINIDLVL,
-            ("<-- nfs41_idmap_user_lookup_by_win32name(name='%s'): "
+            ("<-- nfs41_idmap_user_lookup_by_localuser(name='%s'): "
             "returning user ie(=0x%p)="
             "{ win32name='%s',localuid=%ld,nfsname='%s',nfsid=%ld\n",
             name,
@@ -1267,7 +1268,7 @@ out:
     }
     else {
         DPRINTF(CYGWINIDLVL,
-            ("<-- nfs41_idmap_user_lookup_by_win32name(name='%s'): "
+            ("<-- nfs41_idmap_user_lookup_by_localuser(name='%s'): "
             "ie==NULL\n",
             name));
     }
@@ -1275,13 +1276,13 @@ out:
     return ie;
 }
 
-idmapcache_entry *nfs41_idmap_user_lookup_by_localid(struct idmap_context *context,
+idmapcache_entry *nfs41_idmap_user_lookup_by_localuid(struct idmap_context *context,
     idmapcache_idnumber search_localid)
 {
     idmapcache_entry *ie;
 
     DPRINTF(CYGWINIDLVL,
-        ("--> nfs41_idmap_user_lookup_by_localid(search_localid=%ld)\n",
+        ("--> nfs41_idmap_user_lookup_by_localuid(search_localid=%ld)\n",
         (long)search_localid));
 
     ie = idmapcache_lookup_by_localid(context->usercache, search_localid);
@@ -1289,7 +1290,7 @@ idmapcache_entry *nfs41_idmap_user_lookup_by_localid(struct idmap_context *conte
         goto out;
     }
 
-    char localname[IDMAPCACHE_MAXNAME_LEN];
+    char localuser[IDMAPCACHE_MAXNAME_LEN];
     uid_t localuid;
     char nfsowner[IDMAPCACHE_MAXNAME_LEN];
     uid_t nfsuid;
@@ -1299,35 +1300,36 @@ idmapcache_entry *nfs41_idmap_user_lookup_by_localid(struct idmap_context *conte
 
     if (!cygwin_local_getent_passwd(context->config.configname,
         name,
-        localname,
+        localuser,
         &localuid,
         nfsowner,
         &nfsuid)) {
         DPRINTF(0,
-            ("nfs41_idmap_user_lookup_by_localid(cfg='%s',search_localid=%ld): "
-            "Adding user localname='%s',localuid=%ld,nfsowner='%s',nfsuid=%ld\n",
+            ("nfs41_idmap_user_lookup_by_localuid(cfg='%s',search_localid=%ld): "
+            "Adding user localuser='%s',localuid=%ld,nfsowner='%s',nfsuid=%ld\n",
             context->config.configname,
             (long)search_localid,
-            localname,
+            localuser,
             (long)localuid,
             nfsowner,
             (long)nfsuid));
 
         if (search_localid != (idmapcache_idnumber)localuid) {
-            eprintf("nfs41_idmap_user_lookup_by_localid: "
-            "idmapper internal error, query search_localid(=%ld) != localuid(=%ld)\n",
-            search_localid, localuid);
+            eprintf("nfs41_idmap_user_lookup_by_localuid: "
+                "idmapper internal error, "
+                "query search_localid(=%ld) != localuid(=%ld)\n",
+                search_localid, localuid);
             goto out;
         }
 
         ie = idmapcache_add(context->usercache,
-            localname,
+            localuser,
             localuid,
             nfsowner,
             nfsuid);
         if (ie == NULL) {
             DPRINTF(0,
-                ("nfs41_idmap_user_lookup_by_localid(search_localid=%ld): "
+                ("nfs41_idmap_user_lookup_by_localuid(search_localid=%ld): "
                 "idmapcache_add() failed\n",
                 (long)search_localid));
         }
@@ -1336,7 +1338,7 @@ idmapcache_entry *nfs41_idmap_user_lookup_by_localid(struct idmap_context *conte
 out:
     if (ie != NULL) {
         DPRINTF(CYGWINIDLVL,
-            ("<-- nfs41_idmap_user_lookup_by_localid(search_localid=%ld): "
+            ("<-- nfs41_idmap_user_lookup_by_localuid(search_localid=%ld): "
             "returning user ie(=0x%p)="
             "{ win32name='%s',localuid=%ld,nfsname='%s',nfsid=%ld\n",
             (long)search_localid,
@@ -1348,7 +1350,7 @@ out:
     }
     else {
         DPRINTF(CYGWINIDLVL,
-            ("<-- nfs41_idmap_user_lookup_by_localid(search_localid=%ld): "
+            ("<-- nfs41_idmap_user_lookup_by_localuid(search_localid=%ld): "
             "returning ie==NULL\n",
             (long)search_localid));
     }
@@ -1370,36 +1372,37 @@ idmapcache_entry *nfs41_idmap_user_lookup_by_nfsname(struct idmap_context *conte
         goto out;
     }
 
-    char localname[IDMAPCACHE_MAXNAME_LEN];
+    char localuser[IDMAPCACHE_MAXNAME_LEN];
     uid_t localuid;
     char nfsowner[IDMAPCACHE_MAXNAME_LEN];
     uid_t nfsuid;
 
     if (!cygwin_nfsserver_getent_passwd(context->config.configname,
         name,
-        localname,
+        localuser,
         &localuid,
         nfsowner,
         &nfsuid)) {
         DPRINTF(0,
             ("nfs41_idmap_user_lookup_by_nfsname(cfg='%s',name='%s'): "
-            "Adding user localname='%s',localuid=%ld,nfsowner='%s',nfsuid=%ld\n",
+            "Adding user localuser='%s',localuid=%ld,nfsowner='%s',nfsuid=%ld\n",
             context->config.configname,
             name,
-            localname,
+            localuser,
             (long)localuid,
             nfsowner,
             (long)nfsuid));
 
         if (strcmp(name, nfsowner) != 0) {
             eprintf("nfs41_idmap_user_lookup_by_nfsname: "
-            "idmapper internal error, query name(='%s') != nfsowner(='%s')\n",
+                "idmapper internal error, "
+                "query name(='%s') != nfsowner(='%s')\n",
             name, nfsowner);
             goto out;
         }
 
         ie = idmapcache_add(context->usercache,
-            localname,
+            localuser,
             localuid,
             nfsowner,
             nfsuid);
@@ -1448,7 +1451,7 @@ idmapcache_entry *nfs41_idmap_user_lookup_by_nfsid(struct idmap_context *context
         goto out;
     }
 
-    char localname[IDMAPCACHE_MAXNAME_LEN];
+    char localuser[IDMAPCACHE_MAXNAME_LEN];
     uid_t localuid;
     char nfsowner[IDMAPCACHE_MAXNAME_LEN];
     uid_t nfsuid;
@@ -1458,29 +1461,30 @@ idmapcache_entry *nfs41_idmap_user_lookup_by_nfsid(struct idmap_context *context
 
     if (!cygwin_nfsserver_getent_passwd(context->config.configname,
         name,
-        localname,
+        localuser,
         &localuid,
         nfsowner,
         &nfsuid)) {
         DPRINTF(0,
             ("nfs41_idmap_user_lookup_by_nfsid(cfg='%s',search_nfsid=%ld): "
-            "Adding user localname='%s',localuid=%ld,nfsowner='%s',nfsuid=%ld\n",
+            "Adding user localuser='%s',localuid=%ld,nfsowner='%s',nfsuid=%ld\n",
             context->config.configname,
             (long)search_nfsid,
-            localname,
+            localuser,
             (long)localuid,
             nfsowner,
             (long)nfsuid));
 
         if (search_nfsid != (idmapcache_idnumber)nfsuid) {
             eprintf("nfs41_idmap_user_lookup_by_nfsid: "
-            "idmapper internal error, query search_nfsid(=%ld) != nfsuid(=%ld)\n",
+                "idmapper internal error, "
+                "query search_nfsid(=%ld) != nfsuid(=%ld)\n",
             search_nfsid, nfsuid);
             goto out;
         }
 
         ie = idmapcache_add(context->usercache,
-            localname,
+            localuser,
             localuid,
             nfsowner,
             nfsuid);
@@ -1515,55 +1519,56 @@ out:
     return ie;
 }
 
-idmapcache_entry *nfs41_idmap_group_lookup_by_win32name(struct idmap_context *context,
+idmapcache_entry *nfs41_idmap_group_lookup_by_localgroup(struct idmap_context *context,
     const char *restrict name)
 {
     idmapcache_entry *ie;
 
     DPRINTF(CYGWINIDLVL,
-        ("--> nfs41_idmap_group_lookup_by_win32name(name='%s')\n", name));
+        ("--> nfs41_idmap_group_lookup_by_localgroup(name='%s')\n", name));
 
     ie = idmapcache_lookup_by_win32name(context->groupcache, name);
     if (ie != NULL) {
         goto out;
     }
 
-    char localname[IDMAPCACHE_MAXNAME_LEN];
+    char localgroup[IDMAPCACHE_MAXNAME_LEN];
     gid_t localgid;
     char nfsownergroup[IDMAPCACHE_MAXNAME_LEN];
     gid_t nfsgid;
 
     if (!cygwin_local_getent_group(context->config.configname,
         name,
-        localname,
+        localgroup,
         &localgid,
         nfsownergroup,
         &nfsgid)) {
         DPRINTF(0,
-            ("nfs41_idmap_group_lookup_by_win32name(cfg='%s',name='%s'): "
-            "Adding group localname='%s',localgid=%ld,nfsownergroup='%s',nfsgid=%ld\n",
+            ("nfs41_idmap_group_lookup_by_localgroup(cfg='%s',name='%s'): "
+            "Adding group localgroup='%s',localgid=%ld,nfsownergroup='%s',nfsgid=%ld\n",
             context->config.configname,
             name,
-            localname,
+            localgroup,
             (long)localgid,
             nfsownergroup,
             (long)nfsgid));
 
-        if (win32accountnamecmp(name, localname) != 0) {
-            eprintf("nfs41_idmap_group_lookup_by_win32name: "
-            "idmapper internal error, query name(='%s') != localname(='%s')\n",
-            name, localname);
+        if (win32accountnamecmp(name, localgroup) != 0) {
+            eprintf("nfs41_idmap_group_lookup_by_localgroup: "
+                "idmapper internal error, "
+                "query name(='%s') != localgroup(='%s')\n",
+            name, localgroup);
             goto out;
         }
 
         ie = idmapcache_add(context->groupcache,
-            localname,
+            localgroup,
             localgid,
             nfsownergroup,
             nfsgid);
         if (ie == NULL) {
             DPRINTF(0,
-                ("nfs41_idmap_group_lookup_by_win32name(name='%s'): "
+                ("nfs41_idmap_group_lookup_by_localgroup(name='%s'): "
                 "idmapcache_add() failed\n",
                 name));
         }
@@ -1572,7 +1577,7 @@ idmapcache_entry *nfs41_idmap_group_lookup_by_win32name(struct idmap_context *co
 out:
     if (ie != NULL) {
         DPRINTF(CYGWINIDLVL,
-            ("<-- nfs41_idmap_group_lookup_by_win32name(name='%s'): "
+            ("<-- nfs41_idmap_group_lookup_by_localgroup(name='%s'): "
             "returning user ie(=0x%p)="
             "{ win32name='%s',localgid=%ld,nfsname='%s',nfsid=%ld\n",
             name,
@@ -1584,7 +1589,7 @@ out:
     }
     else {
         DPRINTF(CYGWINIDLVL,
-            ("<-- nfs41_idmap_group_lookup_by_win32name(name='%s'): "
+            ("<-- nfs41_idmap_group_lookup_by_localgroup(name='%s'): "
             "returning ie==NULL\n",
             name));
     }
@@ -1592,13 +1597,13 @@ out:
     return ie;
 }
 
-idmapcache_entry *nfs41_idmap_group_lookup_by_localid(struct idmap_context *context,
+idmapcache_entry *nfs41_idmap_group_lookup_by_localgid(struct idmap_context *context,
     idmapcache_idnumber search_localid)
 {
     idmapcache_entry *ie;
 
     DPRINTF(CYGWINIDLVL,
-        ("--> nfs41_idmap_group_lookup_by_localid(search_localid=%ld)\n",
+        ("--> nfs41_idmap_group_lookup_by_localgid(search_localid=%ld)\n",
         (long)search_localid));
 
     ie = idmapcache_lookup_by_localid(context->groupcache, search_localid);
@@ -1606,7 +1611,7 @@ idmapcache_entry *nfs41_idmap_group_lookup_by_localid(struct idmap_context *cont
         goto out;
     }
 
-    char localname[IDMAPCACHE_MAXNAME_LEN];
+    char localgroup[IDMAPCACHE_MAXNAME_LEN];
     gid_t localgid;
     char nfsownergroup[IDMAPCACHE_MAXNAME_LEN];
     gid_t nfsgid;
@@ -1616,35 +1621,36 @@ idmapcache_entry *nfs41_idmap_group_lookup_by_localid(struct idmap_context *cont
 
     if (!cygwin_local_getent_group(context->config.configname,
         name,
-        localname,
+        localgroup,
         &localgid,
         nfsownergroup,
         &nfsgid)) {
         DPRINTF(0,
-            ("nfs41_idmap_group_lookup_by_localid(cfg='%s',search_localid=%ld): "
-            "Adding group localname='%s',localgid=%ld,nfsownergroup='%s',nfsgid=%ld\n",
+            ("nfs41_idmap_group_lookup_by_localgid(cfg='%s',search_localid=%ld): "
+            "Adding group localgroup='%s',localgid=%ld,nfsownergroup='%s',nfsgid=%ld\n",
             context->config.configname,
             (long)search_localid,
-            localname,
+            localgroup,
             (long)localgid,
             nfsownergroup,
             (long)nfsgid));
 
         if (search_localid != (idmapcache_idnumber)localgid) {
-            eprintf("nfs41_idmap_group_lookup_by_localid: "
-            "idmapper internal error, query search_localid(=%ld) != localgid(=%ld)\n",
-            search_localid, localgid);
+            eprintf("nfs41_idmap_group_lookup_by_localgid: "
+                "idmapper internal error, "
+                "query search_localid(=%ld) != localgid(=%ld)\n",
+                search_localid, localgid);
             goto out;
         }
 
         ie = idmapcache_add(context->groupcache,
-            localname,
+            localgroup,
             localgid,
             nfsownergroup,
             nfsgid);
         if (ie == NULL) {
             DPRINTF(0,
-                ("nfs41_idmap_group_lookup_by_localid(search_localid=%ld): "
+                ("nfs41_idmap_group_lookup_by_localgid(search_localid=%ld): "
                 "idmapcache_add() failed\n",
                 (long)search_localid));
         }
@@ -1653,7 +1659,7 @@ idmapcache_entry *nfs41_idmap_group_lookup_by_localid(struct idmap_context *cont
 out:
     if (ie != NULL) {
         DPRINTF(CYGWINIDLVL,
-            ("<-- nfs41_idmap_group_lookup_by_localid(search_localid=%ld): "
+            ("<-- nfs41_idmap_group_lookup_by_localgid(search_localid=%ld): "
             "returning user ie(=0x%p)="
             "{ win32name='%s',localgid=%ld,nfsname='%s',nfsid=%ld\n",
             (long)search_localid,
@@ -1665,7 +1671,7 @@ out:
     }
     else {
         DPRINTF(CYGWINIDLVL,
-            ("<-- nfs41_idmap_group_lookup_by_localid(search_localid=%ld): "
+            ("<-- nfs41_idmap_group_lookup_by_localgid(search_localid=%ld): "
             "returning ie==NULL\n",
             (long)search_localid));
     }
@@ -1687,36 +1693,37 @@ idmapcache_entry *nfs41_idmap_group_lookup_by_nfsname(struct idmap_context *cont
         goto out;
     }
 
-    char localname[IDMAPCACHE_MAXNAME_LEN];
+    char localgroup[IDMAPCACHE_MAXNAME_LEN];
     gid_t localgid;
     char nfsownergroup[IDMAPCACHE_MAXNAME_LEN];
     gid_t nfsgid;
 
     if (!cygwin_nfsserver_getent_group(context->config.configname,
         name,
-        localname,
+        localgroup,
         &localgid,
         nfsownergroup,
         &nfsgid)) {
         DPRINTF(0,
             ("nfs41_idmap_group_lookup_by_nfsname(cfg='%s',name='%s'): "
-            "Adding group localname='%s',localgid=%ld,nfsownergroup='%s',nfsgid=%ld\n",
+            "Adding group localgroup='%s',localgid=%ld,nfsownergroup='%s',nfsgid=%ld\n",
             context->config.configname,
             name,
-            localname,
+            localgroup,
             (long)localgid,
             nfsownergroup,
             (long)nfsgid));
 
         if (strcmp(name, nfsownergroup) != 0) {
             eprintf("nfs41_idmap_group_lookup_by_nfsname: "
-            "idmapper internal error, query name(='%s') != nfsownergroup(='%s')\n",
+                "idmapper internal error, "
+                "query name(='%s') != nfsownergroup(='%s')\n",
             name, nfsownergroup);
             goto out;
         }
 
         ie = idmapcache_add(context->groupcache,
-            localname,
+            localgroup,
             localgid,
             nfsownergroup,
             nfsgid);
@@ -1765,7 +1772,7 @@ idmapcache_entry *nfs41_idmap_group_lookup_by_nfsid(struct idmap_context *contex
         goto out;
     }
 
-    char localname[IDMAPCACHE_MAXNAME_LEN];
+    char localgroup[IDMAPCACHE_MAXNAME_LEN];
     gid_t localgid;
     char nfsownergroup[IDMAPCACHE_MAXNAME_LEN];
     gid_t nfsgid;
@@ -1775,29 +1782,30 @@ idmapcache_entry *nfs41_idmap_group_lookup_by_nfsid(struct idmap_context *contex
 
     if (!cygwin_nfsserver_getent_group(context->config.configname,
         name,
-        localname,
+        localgroup,
         &localgid,
         nfsownergroup,
         &nfsgid)) {
         DPRINTF(0,
             ("nfs41_idmap_group_lookup_by_nfsid(cfg='%s',search_nfsid=%ld): "
-            "Adding group localname='%s',localgid=%ld,nfsownergroup='%s',nfsgid=%ld\n",
+            "Adding group localgroup='%s',localgid=%ld,nfsownergroup='%s',nfsgid=%ld\n",
             context->config.configname,
             (long)search_nfsid,
-            localname,
+            localgroup,
             (long)localgid,
             nfsownergroup,
             (long)nfsgid));
 
         if (search_nfsid != (idmapcache_idnumber)nfsgid) {
             eprintf("nfs41_idmap_group_lookup_by_nfsid: "
-            "idmapper internal error, query search_nfsid(=%ld) != nfsgid(=%ld)\n",
+                "idmapper internal error, "
+                "query search_nfsid(=%ld) != nfsgid(=%ld)\n",
             search_nfsid, nfsgid);
             goto out;
         }
 
         ie = idmapcache_add(context->groupcache,
-            localname,
+            localgroup,
             localgid,
             nfsownergroup,
             nfsgid);

@@ -138,10 +138,10 @@ struct idmap_context {
  * User lookup functions
  * If an entry does not exists the idmapper script will be called to create it
  */
-idmapcache_entry *nfs41_idmap_user_lookup_by_win32name(
+idmapcache_entry *nfs41_idmap_user_lookup_by_localuser(
     struct idmap_context *context,
     const char *restrict win32name);
-idmapcache_entry *nfs41_idmap_user_lookup_by_localid(
+idmapcache_entry *nfs41_idmap_user_lookup_by_localuid(
     struct idmap_context *context,
     idmapcache_idnumber search_localid);
 idmapcache_entry *nfs41_idmap_user_lookup_by_nfsname(
@@ -155,10 +155,10 @@ idmapcache_entry *nfs41_idmap_user_lookup_by_nfsid(
  * User lookup functions
  * If an entry does not exists the idmapper script will be called to create it
  */
-idmapcache_entry *nfs41_idmap_group_lookup_by_win32name(
+idmapcache_entry *nfs41_idmap_group_lookup_by_localgroup(
     struct idmap_context *context,
     const char *restrict win32name);
-idmapcache_entry *nfs41_idmap_group_lookup_by_localid(
+idmapcache_entry *nfs41_idmap_group_lookup_by_localgid(
     struct idmap_context *context,
     idmapcache_idnumber search_localid);
 idmapcache_entry *nfs41_idmap_group_lookup_by_nfsname(

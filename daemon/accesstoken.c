@@ -168,7 +168,7 @@ bool fill_auth_unix_aup_gids(
     idmapcache_entry *ie;
     *num_aup_gids = 0;
     for (i=0 ; i < num_groups ; i++) {
-        ie = nfs41_idmap_group_lookup_by_win32name(idmapper,
+        ie = nfs41_idmap_group_lookup_by_localgroup(idmapper,
             group_names[i]);
         if (ie != NULL) {
             aup_gids[(*num_aup_gids)++] = ie->nfsid;
