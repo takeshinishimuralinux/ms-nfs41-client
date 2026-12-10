@@ -373,6 +373,12 @@ function setup_windows_builtin_accounts
 	for s in "${!windows_builtin_user_list[@]}" ; do
 		nameref n=windows_builtin_user_list["$s"]
 
+		# check whether getent above returned an entry - this might fail for service SIDs ('S-1-5-80-'*)
+		if [[ ( "${n.sid}" == 'S-1-5-80-'* ) && ( ! -v c.getent_w_passwd_listbysid["${n.sid}"] ) ]] ; then
+			#print -u2 -f "# No passwd account for %q\n" "${n.sid}"
+			continue
+		fi
+
 		compound gpc
 		parse_getent_w_passwd2compound gpc "${c.getent_w_passwd_listbysid["${n.sid}"]}"
 		if (( $? == 0 )) ; then
@@ -416,6 +422,12 @@ function setup_windows_builtin_accounts
 	# process group accounts
 	for s in "${!windows_builtin_group_list[@]}" ; do
 		nameref n=windows_builtin_group_list["$s"]
+
+		# check whether getent above returned an entry - this might fail for service SIDs ('S-1-5-80-'*)
+		if [[ ( "${n.sid}" == 'S-1-5-80-'* ) && ( ! -v c.getent_w_group_listbysid["${n.sid}"] ) ]] ; then
+			#print -u2 -f "# No group account for %q\n" "${n.sid}"
+			continue
+		fi
 
 		compound gpc
 		# SID 'S-1-1-0' is a special case because Cygwin /usr/bin/getent group/passwd cannot look it up
