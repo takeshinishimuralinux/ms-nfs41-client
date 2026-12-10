@@ -1030,6 +1030,7 @@ idmapcache_entry *idmapcache_lookup(idmapcache_context *restrict ctx,
 {
     struct idmapcache_node *found_node = NULL;
     util_reltimestamp current_time;
+    signed long long reltime_diff;
     struct idmapcache_node *node;
 
     AcquireSRWLockShared(&ctx->lock);
@@ -1037,7 +1038,10 @@ idmapcache_entry *idmapcache_lookup(idmapcache_context *restrict ctx,
     current_time = UTIL_GETRELTIME();
 
     LIST_FOREACH(node, &ctx->head, list_node) {
-        if ((current_time - node->entry.last_updated) > ctx->cache_ttl)
+        reltime_diff =
+            UTIL_DIFFRELTIME(current_time, node->entry.last_updated);
+
+        if (reltime_diff > ctx->cache_ttl)
             continue;
 
         if (cmp(node, search_val)) {
