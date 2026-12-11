@@ -60,6 +60,7 @@ void nfs41_callback_session_init(
     res.status = NFS4ERR_SEQ_MISORDERED;
 
     session->cb_session.cb_sessionid = &session->session_id;
+    session->cb_session.cb_seqnum = 0;
 
     replay_cache_write(&session->cb_session, NULL, &res, FALSE);
 }
@@ -115,11 +116,20 @@ static enum_t handle_cb_sequence(
     OUT nfs41_cb_session **session_out,
     OUT bool_t *cachethis)
 {
-    nfs41_cb_session *cb_session = &rpc_clnt->client->session->cb_session;
+    nfs41_cb_session *cb_session;
     uint32_t status = NFS4_OK;
     res->status = NFS4_OK;
 
-    *session_out = cb_session;
+    *session_out = NULL;
+
+    if ((rpc_clnt == NULL) ||
+        (rpc_clnt->client == NULL) ||
+        (rpc_clnt->client->session == NULL)) {
+        eprintf("handle_cb_sequence: no active session\n");
+        res->status = NFS4ERR_BADSESSION;
+        goto out;
+    }
+    cb_session = &rpc_clnt->client->session->cb_session;
 
     /* validate the sessionid */
     if (sessionid4_cmp(cb_session->cb_sessionid, &args->sessionid)) {
@@ -147,12 +157,26 @@ static enum_t handle_cb_sequence(
     /* check for a retry with the same seqid */
     if (args->sequenceid == cb_session->cb_seqnum) {
         if (!cb_session->replay.res.length) {
-            /* return success for sequence, but fail the next operation */
+            /*
+             * Return success for sequence, but fail the next operation;
+             * leave *session_out NULL so |replay_cache_write()| is not called
+             */
             res->status = NFS4_OK;
+            sessionid4_cpy(&res->ok.sessionid, &args->sessionid);
+            res->ok.sequenceid = args->sequenceid;
+            res->ok.slotid = args->slotid;
+            res->ok.highest_slotid = args->highest_slotid;
+            res->ok.target_highest_slotid = args->highest_slotid;
             status = NFS4ERR_RETRY_UNCACHED_REP;
         } else {
-            /* return NFS4ERR_SEQ_FALSE_RETRY for all replays; if the retry
-             * turns out to be valid, this response will be replaced anyway */
+            /*
+             * Return |NFS4ERR_SEQ_FALSE_RETRY| for all replays; if the retry
+             * turns out to be valid, this response will be replaced anyway.
+             * pass cb_session for |replay_cache_read()|;
+             * |handle_cb_compound()| jumps to out without calling
+             * |replay_cache_write()|
+             */
+            *session_out = cb_session;
             status = res->status = NFS4ERR_SEQ_FALSE_RETRY;
         }
         goto out;
@@ -168,6 +192,7 @@ static enum_t handle_cb_sequence(
     }
 
     cb_session->cb_seqnum = args->sequenceid;
+    *session_out = cb_session;
     *cachethis = args->cachethis;
 
     sessionid4_cpy(&res->ok.sessionid, &args->sessionid);
@@ -513,7 +538,8 @@ static void handle_cb_compound(nfs41_rpc_clnt *rpc_clnt, cb_req *req, struct cb_
             if (status == NFS4ERR_SEQ_FALSE_RETRY) {
                 /* replace the current results with the cached response */
                 status = replay_cache_read(session, &args, &res);
-                if (status) res->status = status;
+                if (status)
+                    res->status = resop->res.sequence.status = status;
                 goto out;
             }
 
@@ -577,8 +603,8 @@ static void handle_cb_compound(nfs41_rpc_clnt *rpc_clnt, cb_req *req, struct cb_
         }
     }
 
-    /* always attempt to cache the reply */
-    if (session)
+    /* only update the slot replay cache when CB_SEQUENCE advanced cb_seqnum */
+    if ((session != NULL) && (status == NFS4_OK))
         replay_cache_write(session, &args, res, cachethis);
 out:
     /* free the arguments */
