@@ -845,6 +845,7 @@ int nfs41_delegation_recall(
 {
     nfs41_delegation_state *deleg;
     struct recall_thread_args *args;
+    uintptr_t thr;
     int status;
 
     DPRINTF(2, ("--> nfs41_delegation_recall()\n"));
@@ -889,16 +890,20 @@ int nfs41_delegation_recall(
     args->truncate = truncate;
 
     /* the callback thread can't make rpc calls, so spawn a separate thread */
-    if (_beginthreadex(NULL,
+    thr = _beginthreadex(NULL,
         NFSCLIENTDAEMON_THREAD_STACK_SIZE,
         delegation_recall_thread,
         args,
         0,
-        NULL) == 0) {
+        NULL);
+    if (thr == 0) {
         status = NFS4ERR_SERVERFAULT;
         eprintf("nfs41_delegation_recall() failed to start thread\n");
         goto out_args;
     }
+
+    /* Worker thread owns args and the references; detach its thread handle */
+    (void)CloseHandle((HANDLE)thr);
     status = NFS4_OK;
 out:
     DPRINTF(DGLVL, ("<-- nfs41_delegation_recall() returning '%s'\n",

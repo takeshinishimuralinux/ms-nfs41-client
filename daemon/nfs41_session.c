@@ -420,7 +420,10 @@ void cancel_renew_thread(
 
     DPRINTF(1, ("cancel_renew_thread(session=0x%p): thread done\n",
         session));
+    (void)CloseHandle(session->renew.thread_handle);
+    session->renew.thread_handle = INVALID_HANDLE_VALUE;
     (void)CloseHandle(session->renew.cancel_event);
+    session->renew.cancel_event = INVALID_HANDLE_VALUE;
 }
 
 int nfs41_session_set_lease(
@@ -457,6 +460,9 @@ int nfs41_session_set_lease(
         status = GetLastError();
         eprintf("nfs41_session_set_lease: _beginthreadex() failed %d\n",
             status);
+        session->renew.thread_handle = INVALID_HANDLE_VALUE;
+        (void)CloseHandle(session->renew.cancel_event);
+        session->renew.cancel_event = INVALID_HANDLE_VALUE;
         goto out;
     }
 out:
