@@ -854,13 +854,16 @@ int nfs41_delegation_recall(
      * deleg_file_cmp() relies on a proper superblock and fileid,
      * which we don't get with CB_RECALL */
     status = delegation_find(client, stateid, deleg_stateid_cmp, &deleg);
-    if (status)
+    if (status) {
+        status = NFS4ERR_BAD_STATEID;
         goto out;
+    }
 
     AcquireSRWLockExclusive(&deleg->lock);
     if (deleg->state.recalled) {
-        /* return BADHANDLE if we've already responded to CB_RECALL */
-        status = NFS4ERR_BADHANDLE;
+        /* RFC 8881 Section 20.2.3: return OK if recall is still in flight */
+        status = (deleg->status == DELEGATION_RETURNING) ?
+            NFS4_OK : NFS4ERR_BAD_STATEID;
     } else {
         deleg->state.recalled = 1;
 
@@ -880,7 +883,7 @@ int nfs41_delegation_recall(
     if (args == NULL) {
         status = NFS4ERR_SERVERFAULT;
         eprintf("nfs41_delegation_recall() failed to allocate arguments\n");
-        goto out_deleg;
+        goto out_rollback;
     }
 
     /* hold a reference on the root */
@@ -913,6 +916,14 @@ out:
 out_args:
     free(args);
     nfs41_root_deref(client->root);
+out_rollback:
+    AcquireSRWLockExclusive(&deleg->lock);
+    if (deleg->status == DELEGATION_RETURNING) {
+        deleg->status = DELEGATION_GRANTED;
+        deleg->state.recalled = 0;
+        WakeAllConditionVariable(&deleg->cond);
+    }
+    ReleaseSRWLockExclusive(&deleg->lock);
 out_deleg:
     nfs41_delegation_deref(deleg);
     goto out;
