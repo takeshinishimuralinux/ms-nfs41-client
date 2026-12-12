@@ -672,7 +672,13 @@ int nfs41_handle_callback(void *rpc_clnt, void *cb, void **arg_reply)
     if (request->rq_prog != NFS41_RPC_CBPROGRAM) {
         eprintf("nfs41_handle_callback: invalid rpc program %u\n",
             (unsigned int)request->rq_prog);
-        status = 2;
+        status = PROG_UNAVAIL;
+        goto out;
+    }
+    if (request->rq_vers != 1) {
+        eprintf("nfs41_handle_callback: invalid rpc version %u\n",
+            (unsigned int)request->rq_vers);
+        status = PROG_MISMATCH;
         goto out;
     }
 
@@ -690,7 +696,7 @@ int nfs41_handle_callback(void *rpc_clnt, void *cb, void **arg_reply)
         DPRINTF(0,
             ("nfs41_handle_callback: invalid rpc procedure %u\n",
             (unsigned int)request->rq_proc));
-        status = 3;
+        status = PROC_UNAVAIL;
         goto out;
     }
 out:
