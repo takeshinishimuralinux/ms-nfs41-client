@@ -206,7 +206,7 @@ int nfs41_session_bad_slot(
     /* avoid using any slots >= bad_slotid */
     EnterCriticalSection(&table->lock);
     if (table->max_slots > args->sa_slotid) {
-        resize_slot_table(table, args->sa_slotid);
+        resize_slot_table(table, args->sa_slotid - 1);
         table->target_delay = GetTickCount64() + MAX_SLOTS_DELAY;
     }
     LeaveCriticalSection(&table->lock);
@@ -472,12 +472,12 @@ out:
 void nfs41_session_free(
     IN nfs41_session *session)
 {
-    AcquireSRWLockExclusive(&session->client->session_lock);
     if (valid_handle(session->renew.thread_handle)) {
         DPRINTF(1, ("nfs41_session_free: terminating session renewal thread\n"));
         cancel_renew_thread(session);
     }
 
+    AcquireSRWLockExclusive(&session->client->session_lock);
     if (session->isValidState) {
         session->client->rpc->is_valid_session = FALSE;
         nfs41_destroy_session(session);
