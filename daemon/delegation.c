@@ -1144,6 +1144,18 @@ int nfs41_delegation_getattr(
         status = NFS4ERR_BADHANDLE;
         goto out_deleg;
     }
+
+    /* Only return attributes requested by server */
+    {
+        uint32_t i;
+        if (info->attrmask.count > attr_request->count)
+            info->attrmask.count = attr_request->count;
+        for (i = 0; i < info->attrmask.count; i++)
+            info->attrmask.arr[i] &= attr_request->arr[i];
+        while (info->attrmask.count > 0 &&
+               info->attrmask.arr[info->attrmask.count - 1] == 0)
+            info->attrmask.count--;
+    }
 out_deleg:
     nfs41_delegation_deref(deleg);
 out:
