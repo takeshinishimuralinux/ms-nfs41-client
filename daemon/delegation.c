@@ -1321,8 +1321,10 @@ void nfs41_client_delegation_scavenger_sweep(
             }
             ReleaseSRWLockExclusive(&candidate->lock);
 
-            if (deleg != NULL)
+            if (deleg != NULL) {
+                nfs41_delegation_ref(deleg);
                 break;
+            }
         }
         LeaveCriticalSection(&client->state.lock);
 
@@ -1334,6 +1336,7 @@ void nfs41_client_delegation_scavenger_sweep(
         saved_path[deleg->path.len] = '\0';
 
         status = delegation_return(client, deleg, FALSE, TRUE);
+        nfs41_delegation_deref(deleg);
 
         DPRINTF(DGSCAVLVL,
             ("nfs41_client_delegation_scavenger_sweep(root=0x%p): "
@@ -1379,12 +1382,16 @@ int nfs41_client_delegation_return_lru(
         }
         ReleaseSRWLockExclusive(&state->lock);
 
-        if (status == NFS4ERR_DELEG_REVOKED)
+        if (status == NFS4ERR_DELEG_REVOKED) {
+            nfs41_delegation_ref(state);
             break;
+        }
     }
     LeaveCriticalSection(&client->state.lock);
 
-    if (status == NFS4ERR_DELEG_REVOKED)
+    if (status == NFS4ERR_DELEG_REVOKED) {
         status = delegation_return(client, state, FALSE, TRUE);
+        nfs41_delegation_deref(state);
+    }
     return status;
 }
