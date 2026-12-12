@@ -584,10 +584,11 @@ clnt_vc_create(
         cl->cb_args = cb_args;
         cl->cb_thread = (HANDLE)_beginthreadex(NULL,
             0, clnt_cb_thread, cl, 0, NULL);
-        if (cl->cb_thread == INVALID_HANDLE_VALUE) {
+        if (cl->cb_thread == NULL) {
             (void)fprintf(stderr, "%04lx: _beginthreadex() failed, lasterr=%d\n",
                 (long)GetCurrentThreadId(),
                 (int)GetLastError());
+            cl->cb_thread = INVALID_HANDLE_VALUE;
             goto err;
         } else
             fprintf(stdout, "%04lx: started the callback thread %04lx\n",
@@ -1035,10 +1036,12 @@ clnt_vc_destroy(CLIENT *cl)
         fprintf(stdout, "%04lx: sending shutdown to callback thread %04lx\n",
             (long)GetCurrentThreadId(), (long)GetThreadId(cl->cb_thread));
         cl->shutdown = 1;
-        cond_signal(&vc_cv[ct_fd]);
+        cond_broadcast(&vc_cv[ct_fd]);
         mutex_unlock(&clnt_fd_lock);
         status = WaitForSingleObjectEx(cl->cb_thread, INFINITE, FALSE);
         assert(status == WAIT_OBJECT_0);
+        (void)CloseHandle(cl->cb_thread);
+        cl->cb_thread = INVALID_HANDLE_VALUE;
         fprintf(stdout, "%04lx: terminated callback thread\n", (long)GetCurrentThreadId());
         mutex_lock(&clnt_fd_lock);
         while (vc_fd_locks[ct_fd])
