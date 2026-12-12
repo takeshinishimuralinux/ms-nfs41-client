@@ -590,7 +590,9 @@ static uint32_t stateid_array(
     statuses = calloc(count, sizeof(uint32_t));
     if (statuses == NULL)
         goto out_err;
-    memset(statuses, NFS4ERR_BAD_STATEID, count * sizeof(uint32_t));
+    for (i = 0; i < count; i++)
+        statuses[i] = NFS4ERR_BAD_STATEID;
+    i = 0;
 
     /* copy stateids into the array */
     list_for_each(entry, delegations) {
