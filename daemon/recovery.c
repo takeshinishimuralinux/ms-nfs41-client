@@ -108,9 +108,13 @@ void nfs41_recover_sequence_flags(
         | SEQ4_STATUS_RECALLABLE_STATE_REVOKED);
     const uint32_t restarted = flags &
         SEQ4_STATUS_RESTART_RECLAIM_NEEDED;
+    const uint32_t bc_fault = flags &
+        (SEQ4_STATUS_BACKCHANNEL_FAULT
+        | SEQ4_STATUS_CB_PATH_DOWN_SESSION);
+    bool_t session_recovered = FALSE;
 
     /* no state recovery needed */
-    if (revoked == 0 && restarted == 0)
+    if (revoked == 0 && restarted == 0 && bc_fault == 0)
         return;
 
     if (!nfs41_recovery_start_or_wait(session->client))
@@ -129,7 +133,16 @@ void nfs41_recover_sequence_flags(
         if (status == NFS4ERR_BADSESSION) {
             /* recover the session and finish state recovery */
             nfs41_recover_session(session, TRUE);
+            session_recovered = TRUE;
         }
+    }
+
+    if (bc_fault && !session_recovered) {
+        eprintf("nfs41_recover_sequence_flags: backchannel fault "
+            "(flags=0x%x), recreating session\n", (unsigned int)bc_fault);
+        (void)nfs41_destroy_session(session);
+        if (nfs41_recover_session(session, FALSE))
+            eprintf("nfs41_recover_sequence_flags: session recovery failed\n");
     }
 
     nfs41_recovery_finish(session->client);
