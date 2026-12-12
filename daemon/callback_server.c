@@ -286,6 +286,33 @@ static enum_t handle_cb_notify_deviceid(
     return res->status;
 }
 
+static bool_t replay_encode_canonical_args(
+    IN XDR *xdr,
+    IN struct cb_compound_args *args)
+{
+    struct cb_compound_args canon = *args;
+    struct cb_sequence_args saved_seq = { 0 };
+    bool_t has_seq = FALSE;
+    bool_t ok;
+
+    canon.tag.len = 0;
+    canon.tag.str[0] = '\0';
+    canon.callback_ident = 0;
+    if (canon.argarray != NULL && canon.argarray_count > 0 &&
+        canon.argarray[0].opnum == OP_CB_SEQUENCE) {
+        saved_seq = canon.argarray[0].args.sequence;
+        canon.argarray[0].args.sequence.highest_slotid = 0;
+        canon.argarray[0].args.sequence.cachethis = FALSE;
+        canon.argarray[0].args.sequence.ref_list_count = 0;
+        canon.argarray[0].args.sequence.ref_lists = NULL;
+        has_seq = TRUE;
+    }
+    ok = proc_cb_compound_args(xdr, &canon);
+    if (has_seq)
+        canon.argarray[0].args.sequence = saved_seq;
+    return ok;
+}
+
 static void replay_cache_write(
     IN nfs41_cb_session *session,
     IN OPTIONAL struct cb_compound_args *args,
@@ -311,7 +338,7 @@ static void replay_cache_write(
             xdrmem_create(&xdr, (char*)session->replay.arg.buffer,
                 NFS41_MAX_SERVER_CACHE, XDR_ENCODE);
 
-            if (proc_cb_compound_args(&xdr, args)) {
+            if (replay_encode_canonical_args(&xdr, args)) {
                 session->replay.arg.length = XDR_GETPOS(&xdr);
             } else {
                 EASSERT_MSG(false,
@@ -353,7 +380,7 @@ static bool_t replay_validate_args(
     /* encode the current arguments into a temporary buffer */
     xdrmem_create(&xdr, buffer, NFS41_MAX_SERVER_CACHE, XDR_ENCODE);
 
-    if (!proc_cb_compound_args(&xdr, args))
+    if (!replay_encode_canonical_args(&xdr, args))
         return FALSE;
 
     /* must match the cached length */
@@ -414,7 +441,14 @@ static int replay_cache_read(
     if (session->replay.arg.length) {
         if (!replay_validate_args(args, &session->replay.arg)) {
             eprintf("replay_cache_read: "
-                "retry attempt with different arguments\n");
+                "retry attempt with different arguments "
+                "(seqid=%u cb_seqnum=%u nops=%u op1=%u res_nops=%u res_op1=%u)\n",
+                (unsigned int)(args->argarray_count > 0 ? args->argarray[0].args.sequence.sequenceid : 0),
+                (unsigned int)session->cb_seqnum,
+                (unsigned int)args->argarray_count,
+                (unsigned int)(args->argarray_count > 1 ? args->argarray[1].opnum : 0),
+                (unsigned int)replay->resarray_count,
+                (unsigned int)(replay->resarray_count > 1 ? replay->resarray[1].opnum : 0));
             status = NFS4ERR_SEQ_FALSE_RETRY;
             goto out_free_replay;
         }
