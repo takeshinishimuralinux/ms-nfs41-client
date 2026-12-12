@@ -596,11 +596,11 @@ static void handle_cb_compound(nfs41_rpc_clnt *rpc_clnt, cb_req *req, struct cb_
             break;
         case OP_CB_NOTIFY:
             DPRINTF(CBSLVL1, ("handle_cb_compound: OP_CB_NOTIFY\n"));
-            res->status = NFS4ERR_NOTSUPP;
+            res->status = resop->res.status = NFS4ERR_NOTSUPP;
             break;
         case OP_CB_PUSH_DELEG:
             DPRINTF(CBSLVL1, ("handle_cb_compound: OP_CB_PUSH_DELEG\n"));
-            res->status = NFS4ERR_NOTSUPP;
+            res->status = resop->res.status = NFS4ERR_NOTSUPP;
             break;
         case OP_CB_RECALL_ANY:
             DPRINTF(CBSLVL1, ("handle_cb_compound: OP_CB_RECALL_ANY\n"));
@@ -609,34 +609,33 @@ static void handle_cb_compound(nfs41_rpc_clnt *rpc_clnt, cb_req *req, struct cb_
             break;
         case OP_CB_RECALLABLE_OBJ_AVAIL:
             DPRINTF(CBSLVL1, ("handle_cb_compound: OP_CB_RECALLABLE_OBJ_AVAIL\n"));
-            res->status = NFS4ERR_NOTSUPP;
+            res->status = resop->res.status = NFS4ERR_NOTSUPP;
             break;
         case OP_CB_WANTS_CANCELLED:
             DPRINTF(CBSLVL1, ("handle_cb_compound: OP_CB_WANTS_CANCELLED\n"));
-            res->status = NFS4ERR_NOTSUPP;
+            res->status = resop->res.status = NFS4ERR_NOTSUPP;
             break;
         case OP_CB_NOTIFY_LOCK:
             DPRINTF(CBSLVL1, ("handle_cb_compound: OP_CB_NOTIFY_LOCK\n"));
-            res->status = NFS4ERR_NOTSUPP;
+            res->status = resop->res.status = NFS4ERR_NOTSUPP;
             break;
         case OP_CB_NOTIFY_DEVICEID:
             DPRINTF(CBSLVL1, ("handle_cb_compound: OP_CB_NOTIFY_DEVICEID\n"));
-            res->status = NFS4_OK;
+            res->status = resop->res.status = NFS4_OK;
             break;
         case OP_CB_OFFLOAD:
             DPRINTF(CBSLVL1, ("handle_cb_compound: OP_CB_OFFLOAD\n"));
-            res->status = NFS4ERR_NOTSUPP;
+            res->status = resop->res.status = NFS4ERR_NOTSUPP;
             break;
         case OP_CB_ILLEGAL:
             eprintf("handle_cb_compound: OP_CB_ILLEGAL\n");
-            /* FIXME: Maybe |NFS4ERR_OP_ILLEGAL| is better ? */
-            res->status = NFS4ERR_NOTSUPP;
+            res->status = resop->res.status = NFS4ERR_OP_ILLEGAL;
             break;
         default:
             eprintf("handle_cb_compound: "
                 "operation %u not supported\n", (unsigned int)argop->opnum);
-            /* FIXME: Maybe |NFS4ERR_OP_ILLEGAL| is better ? */
-            res->status = NFS4ERR_NOTSUPP;
+            resop->opnum = OP_CB_ILLEGAL;
+            res->status = resop->res.status = NFS4ERR_OP_ILLEGAL;
             break;
         }
     }
