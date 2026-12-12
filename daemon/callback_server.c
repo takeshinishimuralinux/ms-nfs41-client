@@ -646,10 +646,13 @@ static void handle_cb_compound(nfs41_rpc_clnt *rpc_clnt, cb_req *req, struct cb_
         replay_cache_write(session, &args, res, cachethis);
 out:
     /* free the arguments */
-    xdr->x_op = XDR_FREE;
-    if (!proc_cb_compound_args(xdr, &args)) {
-        eprintf("handle_cb_compound: "
-            "proc_cb_compound_args() for XDR_FREE failed\n");
+    {
+        XDR free_xdr = { 0 };
+        free_xdr.x_op = XDR_FREE;
+        if (!proc_cb_compound_args(&free_xdr, &args)) {
+            eprintf("handle_cb_compound: "
+                "proc_cb_compound_args() for XDR_FREE failed\n");
+        }
     }
 
     *reply = res;
