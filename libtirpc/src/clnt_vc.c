@@ -47,7 +47,7 @@
 
 /* NFSv4.1 client for Windows
  * Copyright (C) 2012 The Regents of the University of Michigan
- * Copyright (C) 2023-2025 Roland Mainz <roland.mainz@nrubsig.org>
+ * Copyright (C) 2023-2026 Roland Mainz <roland.mainz@nrubsig.org>
  *
  * Olga Kornievskaia <aglo@umich.edu>
  * Casey Bodley <cbodley@umich.edu>
@@ -224,7 +224,7 @@ static const char __no_mem_str[] = "out of memory";
 #endif /* DEBUG_TIRPC_CB_DEADLOCKS */
 
 /* callback thread */
-#define CALLBACK_TIMEOUT 5000
+#define CALLBACK_POLL_TIMEOUT 100
 #define	RQCRED_SIZE	400	/* this size is excessive */
 static unsigned int WINAPI clnt_cb_thread(void *args) 
 {
@@ -241,12 +241,6 @@ static unsigned int WINAPI clnt_cb_thread(void *args)
         "%04lx: cb: Callback thread running\n",
         (unsigned long)GetCurrentThreadId());
 
-#ifdef DEBUG_TIRPC_CB_DEADLOCKS
-    int cond_wait_timed_fails;
-    DWORD lasterr;
-
-loop_restart:
-#endif /* DEBUG_TIRPC_CB_DEADLOCKS */
     while(1) {
         cb_req header;
         void *res = NULL;
@@ -255,38 +249,50 @@ loop_restart:
         TIRPCDbgEnter();
 #endif /* DEBUG_TIRPC_CB_DEADLOCKS */
         mutex_lock(&clnt_fd_lock);
-#ifdef DEBUG_TIRPC_CB_DEADLOCKS
-        cond_wait_timed_fails = 0;
-#endif /* DEBUG_TIRPC_CB_DEADLOCKS */
-	    while (vc_fd_locks[ct->ct_fd] ||
-                !ct->use_stored_reply_msg ||
-                (ct->use_stored_reply_msg && ct->reply_msg.rm_direction != CALL)) {
+        while (1) {
             if (cl->shutdown)
                 break;
-	    if (!cond_wait_timed(&vc_cv[ct->ct_fd], &clnt_fd_lock,
-                CALLBACK_TIMEOUT)) {
-#ifdef DEBUG_TIRPC_CB_DEADLOCKS
-                lasterr = GetLastError();
-                if (cond_wait_timed_fails++ > 2) {
-                    mutex_unlock(&clnt_fd_lock);
-                    (void)fprintf(stdout,
-                        "%04lx: cb: possible deadlock, lasterr=%d\n",
-                        (long)GetCurrentThreadId(), (int)lasterr);
-                    goto loop_restart;
-                }
-#endif /* DEBUG_TIRPC_CB_DEADLOCKS */
-                if (!vc_fd_locks[ct->ct_fd])
+            if (vc_fd_locks[ct->ct_fd] ||
+                (ct->use_stored_reply_msg && (ct->reply_msg.rm_direction != CALL))) {
+                (void)cond_wait_timed(&vc_cv[ct->ct_fd], &clnt_fd_lock,
+                    CALLBACK_POLL_TIMEOUT);
+                continue;
+            }
+            if ((ct->use_stored_reply_msg) && (ct->reply_msg.rm_direction == CALL)) {
+                vc_fd_locks[ct->ct_fd] = 1;
+                break;
+            }
+
+            /*
+             * Use |poll()| on socket without holding fd lock if the
+             * connection is idle
+             */
+            {
+                struct pollfd pfd;
+                int poll_rc;
+
+                pfd.fd = wintirpc_fd2sockethandle(ct->ct_fd);
+                pfd.events = POLLIN;
+                pfd.revents = 0;
+                mutex_unlock(&clnt_fd_lock);
+
+                poll_rc = poll(&pfd, 1, CALLBACK_POLL_TIMEOUT);
+
+                mutex_lock(&clnt_fd_lock);
+                if (cl->shutdown)
                     break;
-	    }
-	}
-	vc_fd_locks[ct->ct_fd] = 1;
-	mutex_unlock(&clnt_fd_lock);
+                if (poll_rc > 0 && !vc_fd_locks[ct->ct_fd]) {
+                    vc_fd_locks[ct->ct_fd] = 1;
+                    break;
+                }
+            }
+        }
+        mutex_unlock(&clnt_fd_lock);
 
         if (cl->shutdown) {
             (void)fprintf(stdout,
                 "%04lx: cb: callback received shutdown signal\n",
                 (long)GetCurrentThreadId());
-            release_fd_lock(ct->ct_fd, mask);
             goto out;
         }
 
@@ -298,8 +304,11 @@ loop_restart:
         } else if (!ct->use_stored_reply_msg) {
             ct->ct_wait.tv_sec = ct->ct_wait.tv_usec = 0;
             __xdrrec_setnonblock(xdrs, 0);
-		    if (!xdrrec_skiprecord(xdrs))
+		    if (!xdrrec_skiprecord(xdrs)) {
+                if (ct->ct_error.re_status == RPC_TIMEDOUT)
+                    goto skip_setlastfrag;
                 goto skip_process;
+            }
             if (!xdr_getxiddir(xdrs, &ct->reply_msg)) {
                 goto skip_process;
             }
@@ -324,38 +333,63 @@ process_rpc_call:
                 (long)GetCurrentThreadId());
             goto skip_process;
         } else
-            (void)fprintf(stdout, "%04lx: cb: callbody: rpcvers=%d cb_prog=%d cb_vers=%d cb_proc=%d\n",
+            (void)fprintf(stdout,
+                "%04lx: cb: callbody: rpcvers=%d cb_prog=%d cb_vers=%d cb_proc=%d\n",
                 (long)GetCurrentThreadId(),
                 (int)ct->reply_msg.rm_call.cb_rpcvers,
                 (int)ct->reply_msg.rm_call.cb_prog,
                 (int)ct->reply_msg.rm_call.cb_vers,
                 (int)ct->reply_msg.rm_call.cb_proc);
-        header.rq_prog = ct->reply_msg.rm_call.cb_prog;
-        header.rq_vers = ct->reply_msg.rm_call.cb_vers;
-        header.rq_proc = ct->reply_msg.rm_call.cb_proc;
-        header.xdr = xdrs;
-        status = (*cl->cb_fn)(cl->cb_args, &header, &res);
-        if (status) {
-            (void)fprintf(stderr, "%04lx: cb: callback function failed with %d\n",
-                (long)GetCurrentThreadId(), status);
-        }
-
         xdrs->x_op = XDR_ENCODE;
         __xdrrec_setblock(xdrs);
+        (void)memset(&reply_msg, 0, sizeof(reply_msg));
         reply_msg.rm_xid = ct->reply_msg.rm_xid;
-        (void)fprintf(stdout, "%04lx: cb: replying to rpcxid=%x\n",
+        (void)fprintf(stdout,
+            "%04lx: cb: replying to rpcxid=%x\n",
             (long)GetCurrentThreadId(),
             (int)ct->reply_msg.rm_xid);
         ct->reply_msg.rm_xid = 0;
         reply_msg.rm_direction = REPLY;
-        reply_msg.rm_reply.rp_stat = MSG_ACCEPTED;
-        reply_msg.acpted_rply.ar_verf = _null_auth;
-        reply_msg.acpted_rply.ar_stat = status;
-        reply_msg.acpted_rply.ar_results.where = NULL;
-        reply_msg.acpted_rply.ar_results.proc = (xdrproc_t)xdr_void;
-        xdr_replymsg(xdrs, &reply_msg);
-        if (!status) {
-            (*cl->cb_xdr)(xdrs, res); /* encode the results */
+
+        if (ct->reply_msg.rm_call.cb_rpcvers != RPC_MSG_VERSION) {
+            reply_msg.rm_reply.rp_stat = MSG_DENIED;
+            reply_msg.rjcted_rply.rj_stat = RPC_MISMATCH;
+            reply_msg.rjcted_rply.rj_vers.low = RPC_MSG_VERSION;
+            reply_msg.rjcted_rply.rj_vers.high = RPC_MSG_VERSION;
+            status = PROG_MISMATCH;
+        } else {
+            xdrs->x_op = XDR_DECODE;
+            header.rq_prog = ct->reply_msg.rm_call.cb_prog;
+            header.rq_vers = ct->reply_msg.rm_call.cb_vers;
+            header.rq_proc = ct->reply_msg.rm_call.cb_proc;
+            header.xdr = xdrs;
+            status = (*cl->cb_fn)(cl->cb_args, &header, &res);
+            if (status) {
+                (void)fprintf(stderr, "%04lx: cb: callback function failed with %d\n",
+                    (long)GetCurrentThreadId(), status);
+            }
+            xdrs->x_op = XDR_ENCODE;
+            reply_msg.rm_reply.rp_stat = MSG_ACCEPTED;
+            reply_msg.acpted_rply.ar_verf = _null_auth;
+            reply_msg.acpted_rply.ar_stat = status;
+            if (status == PROG_MISMATCH) {
+                reply_msg.acpted_rply.ar_vers.low = 1;
+                reply_msg.acpted_rply.ar_vers.high = 1;
+            } else {
+                reply_msg.acpted_rply.ar_results.where = NULL;
+                reply_msg.acpted_rply.ar_results.proc = (xdrproc_t)xdr_void;
+            }
+        }
+        if (!xdr_replymsg(xdrs, &reply_msg)) {
+            (void)fprintf(stderr, "%04lx: cb: xdr_replymsg failed\n",
+                (long)GetCurrentThreadId());
+        } else if (!status) {
+            if (!(*cl->cb_xdr)(xdrs, res)) { /* encode the results */
+                (void)fprintf(stderr, "%04lx: cb: cb_xdr encode failed\n",
+                    (long)GetCurrentThreadId());
+            }
+        }
+        if (!status && res != NULL) {
             xdrs->x_op = XDR_FREE;
             (*cl->cb_xdr)(xdrs, res); /* free the results */
         }
@@ -590,7 +624,7 @@ clnt_vc_call(
 	u_int32_t x_id;
 	u_int32_t *msg_x_id = &ct->ct_u.ct_mcalli;    /* yuk */
 	bool_t shipnow;
-	static int refreshes = 2;
+	int refreshes = 2;
     u_int seq = (u_int)-1;
     time_t start_send, time_now;
 #ifndef _WINTIRPC
@@ -667,7 +701,8 @@ call_again:
 #endif
             mutex_lock(&clnt_fd_lock);
 	        while ((vc_fd_locks[ct->ct_fd]) ||
-                    (ct->reply_msg.rm_xid && ct->reply_msg.rm_xid != x_id))
+                    (ct->reply_msg.rm_xid &&
+                     ((ct->reply_msg.rm_direction != REPLY) || (ct->reply_msg.rm_xid != x_id))))
 		        cond_wait(&vc_cv[ct->ct_fd], &clnt_fd_lock);
 	        vc_fd_locks[ct->ct_fd] = 1;
 	        mutex_unlock(&clnt_fd_lock);
@@ -719,12 +754,13 @@ call_again:
                 continue;
             }
         }
-		if (ct->reply_msg.rm_xid == x_id) {
+        if ((ct->reply_msg.rm_direction == REPLY) && (ct->reply_msg.rm_xid == x_id)) {
             ct->use_stored_reply_msg = FALSE;
             ct->reply_msg.rm_xid = 0;
-            if (!xdr_getreplyunion(xdrs, &ct->reply_msg))
+            if (!xdr_getreplyunion(xdrs, &ct->reply_msg)) {
                 goto out;
-			break;
+            }
+            break;
         }
         else {
             time(&time_now);
@@ -1075,12 +1111,13 @@ read_vc(
 		/* premature eof */
 		ct->ct_error.re_errno = WSAECONNRESET;
 		ct->ct_error.re_status = RPC_CANTRECV;
-		len = -1;  /* it's really an error */
+		len = -2;  /* fatal error; -1 means timeout in __xdrrec_getrec() */
 		break;
 
 	case SOCKET_ERROR:
 		ct->ct_error.re_errno = errno;
 		ct->ct_error.re_status = RPC_CANTRECV;
+		len = -2;
 		break;
 	}
 	return (len);
