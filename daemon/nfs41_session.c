@@ -394,7 +394,7 @@ int nfs41_session_renew(
     int status;
 
     AcquireSRWLockExclusive(&session->client->session_lock);
-    session->cb_session.cb_seqnum = 0;
+    nfs41_callback_session_init(session);
     init_slot_table(&session->table);
 
     status = nfs41_create_session(session->client, session, FALSE);
