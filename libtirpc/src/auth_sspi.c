@@ -1,8 +1,10 @@
 /* NFSv4.1 client for Windows
- * Copyright © 2012 The Regents of the University of Michigan
+ * Copyright (C) 2012 The Regents of the University of Michigan
+ * Copyright (C) 2023-2026 Roland Mainz <roland.mainz@nrubsig.org>
  *
  * Olga Kornievskaia <aglo@umich.edu>
  * Casey Bodley <cbodley@umich.edu>
+ * Roland Mainz <roland.mainz@nrubsig.org>
  *
  * This library is free software; you can redistribute it and/or modify it
  * under the terms of the GNU Lesser General Public License as published by
@@ -60,7 +62,9 @@ struct rpc_sspi_data {
 	CLIENT              *clnt;		    /* client handle */
 	sspi_name_t         name;		    /* service name */
 	struct rpc_sspi_sec *sec;		    /* security tuple */
-    CtxtHandle          ctx;            /* context id */
+	CtxtHandle          ctx;            /* context id */
+	CRITICAL_SECTION    encrypt_cs;     /* serialize |EncryptMessage()|/|MakeSignature()| */
+	CRITICAL_SECTION    decrypt_cs;     /* serialize |DecryptMessage()|/|VerifySignature()| */
 	struct rpc_sspi_cred gc;		    /* client credentials */
 	u_int               win;		    /* sequence window */
     TimeStamp           expiry;
@@ -90,6 +94,21 @@ authsspi_create(CLIENT *clnt, sspi_name_t name, struct rpc_sspi_sec *sec)
 	if ((gd = calloc(sizeof(*gd), 1)) == NULL) {
 		rpc_createerr.cf_stat = RPC_SYSTEMERROR;
 		rpc_createerr.cf_error.re_errno = ENOMEM;
+		free(auth);
+		return (NULL);
+	}
+	if (!InitializeCriticalSectionAndSpinCount(&gd->encrypt_cs, 0)) {
+		rpc_createerr.cf_stat = RPC_SYSTEMERROR;
+		rpc_createerr.cf_error.re_errno = ENOMEM;
+		free(gd);
+		free(auth);
+		return (NULL);
+	}
+	if (!InitializeCriticalSectionAndSpinCount(&gd->decrypt_cs, 0)) {
+		DeleteCriticalSection(&gd->encrypt_cs);
+		rpc_createerr.cf_stat = RPC_SYSTEMERROR;
+		rpc_createerr.cf_error.re_errno = ENOMEM;
+		free(gd);
 		free(auth);
 		return (NULL);
 	}
@@ -251,7 +270,8 @@ authsspi_marshal(AUTH *auth, XDR *xdrs, u_int *seq)
 	maj_stat = gss_get_mic(&min_stat, gd->ctx, gd->sec.qop,
 			    &rpcbuf, &checksum);
 #else
-    maj_stat = sspi_get_mic(&gd->ctx, 0, gd->gc.gc_seq, &rpcbuf, &checksum);
+    maj_stat = sspi_get_mic(&gd->ctx, &gd->encrypt_cs, 0, gd->gc.gc_seq,
+        &rpcbuf, &checksum);
 #endif
 	if (maj_stat != SEC_E_OK) {
 		log_debug("authsspi_marshal: sspi_get_mic failed with %x", maj_stat);
@@ -329,7 +349,8 @@ authsspi_validate(AUTH *auth, struct opaque_auth *verf, u_int seq)
 	maj_stat = gss_verify_mic(&min_stat, gd->ctx, &signbuf,
 				  &checksum, &qop_state);
 #else
-    maj_stat = sspi_verify_mic(&gd->ctx, cur_seq, &signbuf, &checksum, &qop_state);
+    maj_stat = sspi_verify_mic(&gd->ctx, &gd->decrypt_cs, cur_seq,
+        &signbuf, &checksum, &qop_state);
 #endif
 	if (maj_stat != SEC_E_OK) {
 		log_debug("authsspi_validate: VerifySignature failed with %x", maj_stat);
@@ -510,7 +531,8 @@ authsspi_refresh(AUTH *auth, void *tmp)
 			maj_stat = gss_verify_mic(&min_stat, gd->ctx,
 				&bufin, &bufout, &qop_state);
 #else
-            maj_stat = sspi_verify_mic(&gd->ctx, 0, &bufin, &gd->gc_wire_verf, &qop_state);
+            maj_stat = sspi_verify_mic(&gd->ctx, &gd->decrypt_cs, 0,
+                &bufin, &gd->gc_wire_verf, &qop_state);
 #endif
 			if (maj_stat != SEC_E_OK) {
 				log_debug("authgss_refresh: sspi_verify_mic failed with %x", maj_stat);
@@ -616,8 +638,10 @@ authsspi_destroy(AUTH *auth)
 #else
     free(gd->name);
 #endif
-    FreeCredentialsHandle(&gd->sec->cred);
+    (void)FreeCredentialsHandle(&gd->sec->cred);
     free(gd->sec);
+	DeleteCriticalSection(&gd->decrypt_cs);
+	DeleteCriticalSection(&gd->encrypt_cs);
 	free(gd);
 	free(auth);
 }
@@ -635,7 +659,7 @@ authsspi_wrap(AUTH *auth, XDR *xdrs, xdrproc_t xdr_func, caddr_t xdr_ptr)
 		return ((*xdr_func)(xdrs, xdr_ptr));
 	}
 	return (xdr_rpc_sspi_data(xdrs, xdr_func, xdr_ptr,
-				 &gd->ctx, gd->sec->qop,
+				 &gd->ctx, &gd->encrypt_cs, gd->sec->qop,
 				 gd->sec->svc, gd->gc.gc_seq));
 }
 
@@ -652,23 +676,29 @@ authsspi_unwrap(AUTH *auth, XDR *xdrs, xdrproc_t xdr_func, caddr_t xdr_ptr, u_in
 		return ((*xdr_func)(xdrs, xdr_ptr));
 	}
 	return (xdr_rpc_sspi_data(xdrs, xdr_func, xdr_ptr,
-				 &gd->ctx, gd->sec->qop,
+				 &gd->ctx, &gd->decrypt_cs, gd->sec->qop,
 				 gd->sec->svc, seq));
 }
 
-SECURITY_STATUS sspi_get_mic(void *arg_ctx, u_int qop, u_int seq,
+SECURITY_STATUS sspi_get_mic(void *arg_ctx, PCRITICAL_SECTION cs,
+	u_int qop, u_int seq,
 	sspi_buffer_desc *bufin, sspi_buffer_desc *bufout)
 {
     PCtxtHandle ctx = arg_ctx;
     SECURITY_STATUS maj_stat;
     SecPkgContext_Sizes ContextSizes;
     SecBufferDesc desc;
-    SecBuffer sec_tkn[2];    
+    SecBuffer sec_tkn[2];
 
+    (void)qop;
     log_hexdump(0, "sspi_get_mic: calculating checksum of", bufin->value, bufin->length, 0);
 
-    memset(&ContextSizes, 0, sizeof(ContextSizes));
+    (void)memset(&ContextSizes, 0, sizeof(ContextSizes));
+    if (cs != NULL)
+        EnterCriticalSection(cs);
     maj_stat = QueryContextAttributesA(ctx, SECPKG_ATTR_SIZES, &ContextSizes);
+    if (cs != NULL)
+        LeaveCriticalSection(cs);
     if (maj_stat != SEC_E_OK) return maj_stat;
 
     if (ContextSizes.cbMaxSignature == 0) return (uint32_t)SEC_E_INTERNAL_ERROR;
@@ -684,7 +714,12 @@ SECURITY_STATUS sspi_get_mic(void *arg_ctx, u_int qop, u_int seq,
     sec_tkn[1].pvBuffer = calloc(ContextSizes.cbMaxSignature, sizeof(char));
     if (sec_tkn[1].pvBuffer == NULL) return (uint32_t)SEC_E_INSUFFICIENT_MEMORY;
 
+    if (cs != NULL)
+        EnterCriticalSection(cs);
     maj_stat = MakeSignature(ctx, 0, &desc, seq);
+    if (cs != NULL)
+        LeaveCriticalSection(cs);
+
     if (maj_stat == SEC_E_OK) {
         bufout->length = sec_tkn[1].cbBuffer;
         bufout->value = sec_tkn[1].pvBuffer;
@@ -695,10 +730,12 @@ SECURITY_STATUS sspi_get_mic(void *arg_ctx, u_int qop, u_int seq,
     return maj_stat;
 }
 
-SECURITY_STATUS sspi_verify_mic(void *arg_ctx, u_int seq, sspi_buffer_desc *bufin,
+SECURITY_STATUS sspi_verify_mic(void *arg_ctx, PCRITICAL_SECTION cs,
+                            u_int seq, sspi_buffer_desc *bufin,
                             sspi_buffer_desc *bufout, unsigned long *qop_state)
 {
     PCtxtHandle ctx = arg_ctx;
+    SECURITY_STATUS maj_stat;
     SecBufferDesc desc;
     SecBuffer sec_tkn[2];
 
@@ -715,7 +752,13 @@ SECURITY_STATUS sspi_verify_mic(void *arg_ctx, u_int seq, sspi_buffer_desc *bufi
     log_hexdump(0, "sspi_verify_mic: calculating checksum over", bufin->value, bufin->length, 0);
     log_hexdump(0, "sspi_verify_mic: received checksum ", bufout->value, bufout->length, 0);
 
-    return VerifySignature(ctx, &desc, seq, qop_state);
+    if (cs != NULL)
+        EnterCriticalSection(cs);
+    maj_stat = VerifySignature(ctx, &desc, seq, qop_state);
+    if (cs != NULL)
+        LeaveCriticalSection(cs);
+
+    return maj_stat;
 }
 
 void sspi_release_buffer(sspi_buffer_desc *buf)
@@ -740,7 +783,8 @@ SECURITY_STATUS sspi_import_name(sspi_buffer_desc *name_in, sspi_name_t *name_ou
     return SEC_E_OK;
 }
 
-SECURITY_STATUS sspi_wrap(void *arg_ctx, u_int seq, sspi_buffer_desc *bufin,
+SECURITY_STATUS sspi_wrap(void *arg_ctx, PCRITICAL_SECTION cs,
+                   u_int seq, sspi_buffer_desc *bufin,
                    sspi_buffer_desc *bufout, u_int *conf_state)
 {
     PCtxtHandle ctx = arg_ctx;
@@ -751,8 +795,12 @@ SECURITY_STATUS sspi_wrap(void *arg_ctx, u_int seq, sspi_buffer_desc *bufin,
     SecPkgContext_Sizes ContextSizes;
     PBYTE p;
 
+    if (cs != NULL)
+        EnterCriticalSection(cs);
     maj_stat = QueryContextAttributes(ctx, SECPKG_ATTR_SIZES,
        &ContextSizes);
+    if (cs != NULL)
+        LeaveCriticalSection(cs);
     if (maj_stat != SEC_E_OK) 
         goto out;
 
@@ -773,7 +821,16 @@ SECURITY_STATUS sspi_wrap(void *arg_ctx, u_int seq, sspi_buffer_desc *bufin,
     SecBuff[2].BufferType = SECBUFFER_PADDING;
     SecBuff[2].pvBuffer = malloc(ContextSizes.cbBlockSize);
 
+    /*
+     * Per Win32 SSPI documentation, concurrent |EncryptMessage()| calls on a
+     * shared CtxtHandle are not thread-safe (one encrypt and one decrypt may
+     * run concurrently, so encrypt_cs is separate from decrypt_cs).
+     */
+    if (cs != NULL)
+        EnterCriticalSection(cs);
     maj_stat = EncryptMessage(ctx, ulQop, &BuffDesc, seq);
+    if (cs != NULL)
+        LeaveCriticalSection(cs);
     if (maj_stat != SEC_E_OK)
         goto out_free;
 
@@ -794,7 +851,8 @@ out:
     return maj_stat;
 }
 
-SECURITY_STATUS sspi_unwrap(void *arg_ctx, u_int seq, sspi_buffer_desc *bufin,
+SECURITY_STATUS sspi_unwrap(void *arg_ctx, PCRITICAL_SECTION cs,
+                     u_int seq, sspi_buffer_desc *bufin,
                      sspi_buffer_desc *bufout, u_int *conf_state,
                      unsigned long *qop_state)
 {
@@ -818,7 +876,16 @@ SECURITY_STATUS sspi_unwrap(void *arg_ctx, u_int seq, sspi_buffer_desc *bufin,
 
     log_hexdump(0, "cipher:", bufin->value, bufin->length, 0);
 
+    /*
+     * Per Win32 SSPI documentation, concurrent |DecryptMessage()| calls on a
+     * shared CtxtHandle are not thread-safe (one decrypt and one encrypt may
+     * run concurrently, so decrypt_cs is separate from encrypt_cs).
+     */
+    if (cs != NULL)
+        EnterCriticalSection(cs);
     maj_stat = DecryptMessage(ctx, &BuffDesc, seq, &ulQop);
+    if (cs != NULL)
+        LeaveCriticalSection(cs);
     if (maj_stat != SEC_E_OK) return maj_stat;
 
     bufout->length = SecBuff[1].cbBuffer;

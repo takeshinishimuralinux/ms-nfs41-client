@@ -1,6 +1,6 @@
 /* NFSv4.1 client for Windows
  * Copyright (C) 2012 The Regents of the University of Michigan
- * Copyright (C) 2023-2025 Roland Mainz <roland.mainz@nrubsig.org>
+ * Copyright (C) 2023-2026 Roland Mainz <roland.mainz@nrubsig.org>
  *
  * Olga Kornievskaia <aglo@umich.edu>
  * Casey Bodley <cbodley@umich.edu>
@@ -95,19 +95,23 @@ __BEGIN_DECLS
 bool_t xdr_rpc_sspi_cred(XDR *xdrs, struct rpc_sspi_cred *p);
 bool_t xdr_rpc_sspi_init_args(XDR *xdrs, sspi_buffer_desc *p);
 bool_t xdr_rpc_sspi_init_res(XDR *xdrs, struct rpc_sspi_init_res *p);
-bool_t xdr_rpc_sspi_data(XDR *xdrs, xdrproc_t xdr_func, caddr_t xdr_ptr, 
-                         PCtxtHandle ctx, sspi_qop_t qop, 
-                         rpc_sspi_svc_t svc, u_int seq);
+bool_t xdr_rpc_sspi_data(XDR *xdrs, xdrproc_t xdr_func, caddr_t xdr_ptr,
+                         PCtxtHandle ctx, PCRITICAL_SECTION cs,
+                         sspi_qop_t qop, rpc_sspi_svc_t svc, u_int seq);
 AUTH *authsspi_create(CLIENT *, sspi_name_t, struct rpc_sspi_sec *);
 AUTH *authsspi_create_default(CLIENT *, char *, int);
 bool_t authsspi_service(AUTH *auth, int svc);
-SECURITY_STATUS sspi_get_mic(void *ctx, u_int qop, u_int seq,
+SECURITY_STATUS sspi_get_mic(void *ctx, PCRITICAL_SECTION cs,
+                      u_int qop, u_int seq,
                       sspi_buffer_desc *bufin, sspi_buffer_desc *bufout);
-SECURITY_STATUS sspi_verify_mic(void *ctx, u_int seq, sspi_buffer_desc *bufin,
+SECURITY_STATUS sspi_verify_mic(void *ctx, PCRITICAL_SECTION cs,
+                         u_int seq, sspi_buffer_desc *bufin,
                          sspi_buffer_desc *bufout, unsigned long *qop_state);
-SECURITY_STATUS sspi_wrap(void *ctx, u_int seq, sspi_buffer_desc *bufin,
+SECURITY_STATUS sspi_wrap(void *ctx, PCRITICAL_SECTION cs, u_int seq,
+                         sspi_buffer_desc *bufin,
                          sspi_buffer_desc *bufout, u_int *conf_state);
-SECURITY_STATUS sspi_unwrap(void *ctx, u_int seq, sspi_buffer_desc *bufin,
+SECURITY_STATUS sspi_unwrap(void *ctx, PCRITICAL_SECTION cs, u_int seq,
+                     sspi_buffer_desc *bufin,
                      sspi_buffer_desc *bufout, u_int *conf_state,
                      unsigned long *qop_state);
 void sspi_release_buffer(sspi_buffer_desc *buf);

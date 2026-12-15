@@ -1,6 +1,6 @@
 /* NFSv4.1 client for Windows
  * Copyright (C) 2012 The Regents of the University of Michigan
- * Copyright (C) 2023-2025 Roland Mainz <roland.mainz@nrubsig.org>
+ * Copyright (C) 2023-2026 Roland Mainz <roland.mainz@nrubsig.org>
  *
  * Olga Kornievskaia <aglo@umich.edu>
  * Casey Bodley <cbodley@umich.edu>
@@ -98,8 +98,8 @@ xdr_rpc_sspi_init_res(XDR *xdrs, struct rpc_sspi_init_res *p)
 
 bool_t
 xdr_rpc_sspi_wrap_data(XDR *xdrs, xdrproc_t xdr_func, caddr_t xdr_ptr,
-		      PCtxtHandle ctx, sspi_qop_t qop,
-		      rpc_sspi_svc_t svc, u_int seq)
+		      PCtxtHandle ctx, PCRITICAL_SECTION cs,
+		      sspi_qop_t qop, rpc_sspi_svc_t svc, u_int seq)
 {
 	sspi_buffer_desc databuf, wrapbuf;
 	uint32_t maj_stat;
@@ -136,7 +136,7 @@ xdr_rpc_sspi_wrap_data(XDR *xdrs, xdrproc_t xdr_func, caddr_t xdr_ptr,
 		maj_stat = gss_get_mic(&min_stat, ctx, qop,
 				       &databuf, &wrapbuf);
 #else
-        maj_stat = sspi_get_mic(ctx, 0, seq, &databuf, &wrapbuf);
+        maj_stat = sspi_get_mic(ctx, cs, 0, seq, &databuf, &wrapbuf);
 #endif
 		if (maj_stat != SEC_E_OK) {
 			log_debug("xdr_rpc_sspi_wrap_data: sspi_get_mic failed with %x", maj_stat);
@@ -158,7 +158,7 @@ xdr_rpc_sspi_wrap_data(XDR *xdrs, xdrproc_t xdr_func, caddr_t xdr_ptr,
 		maj_stat = gss_wrap(&min_stat, ctx, TRUE, qop, &databuf,
 				    &conf_state, &wrapbuf);
 #else
-        maj_stat = sspi_wrap(ctx, 0, &databuf, &wrapbuf, &conf_state);
+        maj_stat = sspi_wrap(ctx, cs, 0, &databuf, &wrapbuf, &conf_state);
 #endif
 		if (maj_stat != SEC_E_OK) {
 			log_debug("xdr_rpc_sspi_wrap_data: sspi_wrap failed with %x", maj_stat);
@@ -179,8 +179,8 @@ xdr_rpc_sspi_wrap_data(XDR *xdrs, xdrproc_t xdr_func, caddr_t xdr_ptr,
 
 bool_t
 xdr_rpc_sspi_unwrap_data(XDR *xdrs, xdrproc_t xdr_func, caddr_t xdr_ptr,
-			PCtxtHandle ctx, sspi_qop_t qop,
-			rpc_sspi_svc_t svc, u_int seq)
+			PCtxtHandle ctx, PCRITICAL_SECTION cs,
+			sspi_qop_t qop, rpc_sspi_svc_t svc, u_int seq)
 {
 	XDR tmpxdrs;
 	sspi_buffer_desc databuf, wrapbuf;
@@ -221,7 +221,7 @@ xdr_rpc_sspi_unwrap_data(XDR *xdrs, xdrproc_t xdr_func, caddr_t xdr_ptr,
 		maj_stat = gss_verify_mic(&min_stat, ctx, &databuf,
 					  &wrapbuf, &qop_state);
 #else
-        maj_stat = sspi_verify_mic(ctx, seq, &databuf, &wrapbuf, &qop_state);
+        maj_stat = sspi_verify_mic(ctx, cs, seq, &databuf, &wrapbuf, &qop_state);
 #endif
 #if 0
 		gss_release_buffer(&min_stat, &wrapbuf);
@@ -252,7 +252,7 @@ xdr_rpc_sspi_unwrap_data(XDR *xdrs, xdrproc_t xdr_func, caddr_t xdr_ptr,
 		maj_stat = gss_unwrap(&min_stat, ctx, &wrapbuf, &databuf,
 				      &conf_state, &qop_state);
 #else
-        maj_stat = sspi_unwrap(ctx, seq, &wrapbuf, &databuf, &conf_state, &qop_state);
+        maj_stat = sspi_unwrap(ctx, cs, seq, &wrapbuf, &databuf, &conf_state, &qop_state);
 #endif
 #if 0
 		gss_release_buffer(&min_stat, &wrapbuf);
@@ -292,17 +292,17 @@ xdr_rpc_sspi_unwrap_data(XDR *xdrs, xdrproc_t xdr_func, caddr_t xdr_ptr,
 
 bool_t
 xdr_rpc_sspi_data(XDR *xdrs, xdrproc_t xdr_func, caddr_t xdr_ptr,
-		 PCtxtHandle ctx, sspi_qop_t qop,
+		 PCtxtHandle ctx, PCRITICAL_SECTION cs, sspi_qop_t qop,
 		 rpc_sspi_svc_t svc, u_int seq)
 {
 	switch (xdrs->x_op) {
 
 	case XDR_ENCODE:
 		return (xdr_rpc_sspi_wrap_data(xdrs, xdr_func, xdr_ptr,
-                    ctx, qop, svc, seq));
+                    ctx, cs, qop, svc, seq));
 	case XDR_DECODE:
 		return (xdr_rpc_sspi_unwrap_data(xdrs, xdr_func, xdr_ptr,
-                    ctx, qop, svc, seq));
+                    ctx, cs, qop, svc, seq));
 	case XDR_FREE:
 		return (TRUE);
 	}
