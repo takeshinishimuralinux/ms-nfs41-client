@@ -170,10 +170,6 @@ int nfs41_rpc_clnt_create(
         status = ERROR_NOT_ENOUGH_MEMORY;
         goto out;
     }
-#ifdef NO_CB_4_KRB5P
-    if (sec_flavor == RPCSEC_AUTHGSS_KRB5P)
-        needcb = 0;
-#endif
     rpc->needcb = needcb;
     rpc->cond = CreateEvent(NULL, TRUE, FALSE, NULL);
     if (rpc->cond == NULL) {

@@ -684,32 +684,20 @@ call_again:
 		goto out_status;
 	}
 
-#ifdef NO_CB_4_KRB5P
-    if (cl->cb_thread != INVALID_HANDLE_VALUE) {
-#else
-    {
-#endif
-        release_fd_lock(ct->ct_fd, mask);
-    }
+    release_fd_lock(ct->ct_fd, mask);
 	/*
 	 * Keep receiving until we get a valid transaction id
 	 */
 
     time(&start_send);
 	while (TRUE) {
-#ifdef NO_CB_4_KRB5P
-        if (cl->cb_thread != INVALID_HANDLE_VALUE) {
-#endif
-            mutex_lock(&clnt_fd_lock);
-	        while ((vc_fd_locks[ct->ct_fd]) ||
-                    (ct->reply_msg.rm_xid &&
-                     ((ct->reply_msg.rm_direction != REPLY) || (ct->reply_msg.rm_xid != x_id))))
-		        cond_wait(&vc_cv[ct->ct_fd], &clnt_fd_lock);
-	        vc_fd_locks[ct->ct_fd] = 1;
-	        mutex_unlock(&clnt_fd_lock);
-#ifdef NO_CB_4_KRB5P
-        }
-#endif
+        mutex_lock(&clnt_fd_lock);
+        while ((vc_fd_locks[ct->ct_fd]) ||
+                (ct->reply_msg.rm_xid &&
+                 ((ct->reply_msg.rm_direction != REPLY) || (ct->reply_msg.rm_xid != x_id))))
+            cond_wait(&vc_cv[ct->ct_fd], &clnt_fd_lock);
+        vc_fd_locks[ct->ct_fd] = 1;
+        mutex_unlock(&clnt_fd_lock);
         __xdrrec_setnonblock(xdrs, 0);
         xdrs->x_op = XDR_DECODE;
 		ct->reply_msg.acpted_rply.ar_verf = _null_auth;
@@ -723,21 +711,15 @@ call_again:
                         ct->ct_error.re_status = RPC_TIMEDOUT;
                         goto out;
                     }
-#ifdef NO_CB_4_KRB5P
-                    if (cl->cb_thread != INVALID_HANDLE_VALUE)  
-#endif
-			            release_fd_lock(ct->ct_fd, mask);
+                    release_fd_lock(ct->ct_fd, mask);
                     SwitchToThread();
-			        continue;
+                    continue;
                 }
                 goto out;
 		    }
             if (!xdr_getxiddir(xdrs, &ct->reply_msg)) {
 			    if (ct->ct_error.re_status == RPC_SUCCESS) {
-#ifdef NO_CB_4_KRB5P
-                    if (cl->cb_thread != INVALID_HANDLE_VALUE)  
-#endif
-                        release_fd_lock(ct->ct_fd, mask);
+                    release_fd_lock(ct->ct_fd, mask);
                     SwitchToThread();
                     continue;
                 }
@@ -770,10 +752,7 @@ call_again:
                 goto out;
             }
             ct->use_stored_reply_msg = TRUE;
-#ifdef NO_CB_4_KRB5P
-            if (cl->cb_thread != INVALID_HANDLE_VALUE)  
-#endif
-                release_fd_lock(ct->ct_fd, mask);
+            release_fd_lock(ct->ct_fd, mask);
             SwitchToThread();
         }
 	}
