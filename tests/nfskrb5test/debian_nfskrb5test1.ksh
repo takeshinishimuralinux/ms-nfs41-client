@@ -23,7 +23,7 @@
 # ksetup /addkdc NFSCHICKEN.TEST debnfskrb5001.nfschicken.test
 # ksetup /setrealmflags NFSCHICKEN.TEST tcpsupported
 # ksetup /mapuser rmainz@NFSCHICKEN.TEST roland_mainz
-# ksetup /setcomputerpassword myhorriblepassword12
+# ksetup /setcomputerpassword helloworld12
 # # user has to do the Windows logon as user "rmainz@NFSCHICKEN.TEST", NOT as "roland_mainz"
 # # mount with
 # nfs_mount -o sec=krb5,rw 'K' nfs://10.49.202.233//nfsdata
@@ -126,8 +126,8 @@ cat >"${KRB5_KDC_PROFILE}" <<EOF
 EOF
 
 {
-	printf '%s\n' 'myhorriblepassword12'
-	printf '%s\n' 'myhorriblepassword12'
+	printf '%s\n' 'helloworld12'
+	printf '%s\n' 'helloworld12'
 } | kdb5_util create -r "${config.realmname}" -s
 
 
@@ -139,43 +139,43 @@ compound -A principal_list=(
 	# add admin user
 	['admin']=(
 		principal="admin/admin@${config.realmname}"
-		password='myhorriblepassword12'
+		password='helloworld12'
 	)
 
 	# add plain (Windows) user
 	['user1']=(
 		principal="rmainz@${config.realmname}"
-		password='myhorriblepassword12'
+		password='helloworld12'
 	)
 
 	# add Linux host
 	['linuxhost1']=(
 		principal="host/debnfskrb5001@${config.realmname}"
-		password='myhorriblepassword12'
+		password='helloworld12'
 	)
 	['linuxhost1_fqdn']=(
 		principal="host/debnfskrb5001.nfschicken.test@${config.realmname}"
-		password='myhorriblepassword12'
+		password='helloworld12'
 	)
 
 	# add NFS service on Linux host
 	['linuxhost1_nfs_service']=(
 		principal="nfs/debnfskrb5001@${config.realmname}"
-		password='myhorriblepassword12'
+		password='helloworld12'
 	)
 	['linuxhost1_nfs_service_fqdn']=(
 		principal="nfs/debnfskrb5001.nfschicken.test@${config.realmname}"
-		password='myhorriblepassword12'
+		password='helloworld12'
 	)
 
 	# add Windows machine
 	['win1']=(
 		principal="host/wingrendel02@${config.realmname}"
-		password='myhorriblepassword12'
+		password='helloworld12'
 	)
 	['win1_fqdn']=(
 		principal="host/wingrendel02.nfschicken.test@${config.realmname}"
-		password='myhorriblepassword12'
+		password='helloworld12'
 	)
 )
 
@@ -211,10 +211,10 @@ sleep 10
 # simple function test
 #
 {
-	printf '%s\n' 'myhorriblepassword12'
+	printf '%s\n' 'helloworld12'
 } | kinit "admin/admin@${config.realmname}"
 {
-	printf '%s\n' 'myhorriblepassword12'
+	printf '%s\n' 'helloworld12'
 } | kinit "rmainz@${config.realmname}"
 
 klist -A
