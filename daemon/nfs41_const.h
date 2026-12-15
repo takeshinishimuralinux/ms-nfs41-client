@@ -67,7 +67,16 @@
  */
 #define NFS41_ACL_MAX_ACE_ENTRIES (128)
 
-#define NFS41_MAX_SERVER_CACHE  1024
+/*
+ * |NFS41_MAX_SERVER_CACHE| - 4096 bytes so CREATE_SESSION negotiates up
+ * to the server's full slot cache limit (e.g. 2128 bytes on modern
+ * Linux nfsd); 1024 bytes is too small once krb5p auth slack (~400 bytes)
+ * is subtracted, causing OPEN compounds with |sa_cachethis=1| to fail
+ * with |NFS4ERR_REP_TOO_BIG_TO_CACHE|
+ *
+ * FIXME: What about separate values for krb5p and other sec flavours ?
+ */
+#define NFS41_MAX_SERVER_CACHE  4096
 #define NFS41_MAX_RPC_REQS      128
 
 /*
@@ -148,19 +157,30 @@
 #define NFS41_MAX_SYMLINK_DEPTH     63
 
 
-/* 424 bytes: max rpc header for reply with data */
-/* 32 bytes: max COMPOUND response */
-/* 40 bytes: max SEQUENCE response */
-/* 4 bytes: max PUTFH response */
-/* 12 bytes: max READ response */
-#define READ_OVERHEAD       512
+/*
+ * |READ_OVERHEAD|:
+ * 424 bytes: max rpc header for reply with data
+ * 32 bytes: max COMPOUND response
+ * 40 bytes: max SEQUENCE response
+ * 4 bytes: max PUTFH response
+ * 12 bytes: max READ response
+ *
+ * Total: 512 bytes, plus 256 bytes for RPCSEC_GSS krb5i/krb5p
+ * framing, token&&cipher padding
+ */
+#define READ_OVERHEAD       768
 
-/* 840 bytes: max rpc header for call */
-/* 32 bytes: max COMPOUND request */
-/* 32 bytes: max SEQUENCE request */
-/* 132 bytes: max PUTFH request */
-/* 32 bytes: max WRITE request */
-#define WRITE_OVERHEAD      1068
+/*
+ * |WRITE_OVERHEAD|:
+ * 840 bytes: max rpc header for call
+ * 32 bytes: max COMPOUND request
+ * 32 bytes: max SEQUENCE request
+ * 132 bytes: max PUTFH request
+ * 32 bytes: max WRITE request
+ * Total: 1068 bytes, plus 256 bytes for RPCSEC_GSS krb5i/krb5p
+ * framing, token&&cipher padding
+ */
+#define WRITE_OVERHEAD      1324
 
 
 #define NFS41_RPC_PROGRAM   100003
