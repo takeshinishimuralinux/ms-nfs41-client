@@ -25,6 +25,8 @@
 # ksetup /mapuser rmainz@NFSCHICKEN.TEST roland_mainz
 # ksetup /setcomputerpassword helloworld12
 # # user has to do the Windows logon as user "rmainz@NFSCHICKEN.TEST", NOT as "roland_mainz"
+# # alternatively you can just run a cmd.exe as "rmainz" via
+# runas /netonly /user:rmainz@NFSCHICKEN.TEST cmd.exe
 # # mount with
 # nfs_mount -o sec=krb5,rw 'K' nfs://10.49.202.233//nfsdata
 # --- snip ---
