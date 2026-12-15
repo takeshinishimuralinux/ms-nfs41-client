@@ -71,6 +71,7 @@ fi
 printf 'NEED_SVCGSSD="yes"\n' >>/etc/default/nfs-kernel-server
 
 cat >'/etc/idmapd.conf' <<EOF
+[General]
 # Verbosity = 8 logs all idmapper lookups
 Verbosity = 8
 Pipefs-Directory = /run/rpc_pipefs
