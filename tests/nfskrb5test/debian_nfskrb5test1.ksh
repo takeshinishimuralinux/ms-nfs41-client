@@ -1,7 +1,7 @@
 #!/bin/ksh
 
 #
-# nfskrb5test1.ksh - KDC test script for Windows NFS krb5 setup test #001
+# debian_nfskrb5test1.ksh - KDC test script for Windows NFS krb5 setup test #001
 #
 # Written by Roland Mainz <roland.mainz@nrubsig.org>
 #
