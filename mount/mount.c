@@ -439,11 +439,11 @@ opt_o_argv_i_again:
                  */
                 else if (wcsncmp(argv_i, L"sec=none", 8) == 0) {
                     auth_unc_tag = NFS41_UNCTAG_AUTH_NONE_L;
-                    argv_i += NFS41_UNCTAG_AUTH_NONE_LEN;
+                    argv_i += 8;
                 }
                 else if (wcsncmp(argv_i, L"sec=sys", 7) == 0) {
                     auth_unc_tag = NFS41_UNCTAG_AUTH_SYS_L;
-                    argv_i += NFS41_UNCTAG_AUTH_SYS_LEN;
+                    argv_i += 7;
                 }
                 /*
                  * "krb5i"+"krb5p" come before "krb5" because of
@@ -451,15 +451,15 @@ opt_o_argv_i_again:
                  */
                 else if (wcsncmp(argv_i, L"sec=krb5p", 9) == 0) {
                     auth_unc_tag = NFS41_UNCTAG_AUTH_KRB5P_L;
-                    argv_i += NFS41_UNCTAG_AUTH_KRB5P_LEN;
+                    argv_i += 9;
                 }
                 else if (wcsncmp(argv_i, L"sec=krb5i", 9) == 0) {
                     auth_unc_tag = NFS41_UNCTAG_AUTH_KRB5I_L;
-                    argv_i += NFS41_UNCTAG_AUTH_KRB5I_LEN;
+                    argv_i += 9;
                 }
                 else if (wcsncmp(argv_i, L"sec=krb5", 8) == 0) {
                     auth_unc_tag = NFS41_UNCTAG_AUTH_KRB5_L;
-                    argv_i += NFS41_UNCTAG_AUTH_KRB5_LEN;
+                    argv_i += 8;
                 }
                 /*
                  * Extract "nocache" option
