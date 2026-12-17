@@ -83,6 +83,12 @@
 #define __THROW
 
 /*
+ * |WINTIRPC_USE_SECUREZEROMEMORY| - Define to scrub plaintext RPCSEC_GSS
+ * buffers with |SecureZeroMemory()| before freeing them
+ */
+/* #define WINTIRPC_USE_SECUREZEROMEMORY 1 */
+
+/*
  * Maximum integer value |_open()| and |_open_osfhandle()| can return
  *
  * Right now the Windows headers do not provide this as public value.

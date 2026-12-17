@@ -187,7 +187,13 @@ xdr_rpc_sspi_wrap_data(XDR *xdrs, xdrproc_t xdr_func, caddr_t xdr_ptr,
 	}
 
 out_free:
-	free(buf);
+	if (buf != NULL) {
+#ifdef WINTIRPC_USE_SECUREZEROMEMORY
+		if (used_len > 0)
+			(void)SecureZeroMemory(buf, used_len);
+#endif /* WINTIRPC_USE_SECUREZEROMEMORY */
+		free(buf);
+	}
 	return (xdr_stat);
 }
 
@@ -272,6 +278,10 @@ xdr_rpc_sspi_unwrap_data(XDR *xdrs, xdrproc_t xdr_func, caddr_t xdr_ptr,
 #endif
 		/* Verify encryption and QOP. */
 		if (maj_stat != SEC_E_OK || !conf_state || qop_state != qop) {
+#ifdef WINTIRPC_USE_SECUREZEROMEMORY
+			if (databuf.value != NULL && databuf.length > 0)
+				(void)SecureZeroMemory(databuf.value, (size_t)databuf.length);
+#endif /* WINTIRPC_USE_SECUREZEROMEMORY */
 			sspi_release_buffer(&databuf);
 			log_debug("xdr_rpc_sspi_unwrap_data: sspi_unwrap failed "
 			    "with 0x%lx (conf_state=%u, qop_state=%lu, qop=%u)",
@@ -289,6 +299,10 @@ xdr_rpc_sspi_unwrap_data(XDR *xdrs, xdrproc_t xdr_func, caddr_t xdr_ptr,
 	if (xdr_stat == TRUE && xdr_func != NULL)
 		xdr_stat = (*xdr_func)(&tmpxdrs, xdr_ptr);
 	XDR_DESTROY(&tmpxdrs);
+#ifdef WINTIRPC_USE_SECUREZEROMEMORY
+	if (databuf.value != NULL && databuf.length > 0)
+		(void)SecureZeroMemory(databuf.value, (size_t)databuf.length);
+#endif /* WINTIRPC_USE_SECUREZEROMEMORY */
 #if 0
 	gss_release_buffer(&min_stat, &databuf);
 #else
