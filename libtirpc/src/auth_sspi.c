@@ -386,9 +386,13 @@ authsspi_refresh(AUTH *auth, void *tmp)
 		return (TRUE);
     else if (tmp) {
         log_debug("trying to refresh credentials\n");
-        DeleteSecurityContext(&gd->ctx);
-        sspi_release_buffer(&gd->gc.gc_ctx);
+        EnterCriticalSection(&gd->encrypt_cs);
+        EnterCriticalSection(&gd->decrypt_cs);
+        (void)DeleteSecurityContext(&gd->ctx);
         SecInvalidateHandle(&gd->ctx);
+        LeaveCriticalSection(&gd->decrypt_cs);
+        LeaveCriticalSection(&gd->encrypt_cs);
+        sspi_release_buffer(&gd->gc.gc_ctx);
         mem_free(gd->gc_wire_verf.value, gd->gc_wire_verf.length);
         gd->gc_wire_verf.value = NULL;
         gd->gc_wire_verf.length = 0;
@@ -567,8 +571,14 @@ authsspi_refresh(AUTH *auth, void *tmp)
 #else
             sspi_release_buffer(&gr.gr_token);
 #endif
-		authsspi_destroy(auth);
-		auth = NULL;
+		gd->inprogress = FALSE;
+		if (tmp == NULL) {
+			authsspi_destroy(auth);
+			auth = NULL;
+		}
+		else {
+			authsspi_destroy_context(auth);
+		}
 		rpc_createerr.cf_stat = RPC_AUTHERROR;
 
 		return (FALSE);
@@ -606,12 +616,16 @@ authsspi_destroy_context(AUTH *auth)
 	if (SecIsValidHandle(&gd->ctx)) {
 		if (gd->established) {
 			gd->gc.gc_proc = RPCSEC_SSPI_DESTROY;
-			clnt_call(gd->clnt, NULLPROC, (xdrproc_t)xdr_void, NULL,
+			(void)clnt_call(gd->clnt, NULLPROC, (xdrproc_t)xdr_void, NULL,
 				  (xdrproc_t)xdr_void, NULL, AUTH_TIMEOUT);
-            DeleteSecurityContext(&gd->ctx);
 		}
+		EnterCriticalSection(&gd->encrypt_cs);
+		EnterCriticalSection(&gd->decrypt_cs);
+		(void)DeleteSecurityContext(&gd->ctx);
+		SecInvalidateHandle(&gd->ctx);
+		LeaveCriticalSection(&gd->decrypt_cs);
+		LeaveCriticalSection(&gd->encrypt_cs);
         sspi_release_buffer(&gd->gc.gc_ctx);
-        SecInvalidateHandle(&gd->ctx);
 #if 0
 		gss_release_buffer(&min_stat, &gd->gc.gc_ctx);
 		/* XXX ANDROS check size of context  - should be 8 */
@@ -663,7 +677,9 @@ authsspi_wrap(AUTH *auth, XDR *xdrs, xdrproc_t xdr_func, caddr_t xdr_ptr)
 
 	gd = AUTH_PRIVATE(auth);
 
-	if (!gd->established || gd->sec->svc == RPCSEC_SSPI_SVC_NONE) {
+	if (!gd->established ||
+	    gd->gc.gc_proc != RPCSEC_SSPI_DATA ||
+	    gd->sec->svc == RPCSEC_SSPI_SVC_NONE) {
 		return ((*xdr_func)(xdrs, xdr_ptr));
 	}
 	return (xdr_rpc_sspi_data(xdrs, xdr_func, xdr_ptr,
@@ -680,7 +696,9 @@ authsspi_unwrap(AUTH *auth, XDR *xdrs, xdrproc_t xdr_func, caddr_t xdr_ptr, u_in
 
 	gd = AUTH_PRIVATE(auth);
 
-	if (!gd->established || gd->sec->svc == RPCSEC_SSPI_SVC_NONE) {
+	if (!gd->established ||
+	    gd->gc.gc_proc != RPCSEC_SSPI_DATA ||
+	    gd->sec->svc == RPCSEC_SSPI_SVC_NONE) {
 		return ((*xdr_func)(xdrs, xdr_ptr));
 	}
 	return (xdr_rpc_sspi_data(xdrs, xdr_func, xdr_ptr,
