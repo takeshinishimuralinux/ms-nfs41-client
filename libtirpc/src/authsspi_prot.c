@@ -119,7 +119,6 @@ xdr_rpc_sspi_wrap_data(XDR *xdrs, xdrproc_t xdr_func, caddr_t xdr_ptr,
 	u_int conf_state = 0;
 	bool_t xdr_stat = FALSE;
 
-	(void)qop;
 	log_debug("in xdr_rpc_sspi_wrap_data()");
 
 	(void)memset(&databuf, 0, sizeof(databuf));
@@ -159,7 +158,7 @@ xdr_rpc_sspi_wrap_data(XDR *xdrs, xdrproc_t xdr_func, caddr_t xdr_ptr,
 
 	if (svc == RPCSEC_SSPI_SVC_INTEGRITY) {
 		/* Checksum rpc_gss_data_t. */
-		maj_stat = sspi_get_mic(ctx, cs, 0, seq, &databuf, &wrapbuf);
+		maj_stat = sspi_get_mic(ctx, cs, qop, seq, &databuf, &wrapbuf);
 		if (maj_stat != SEC_E_OK) {
 			log_debug("xdr_rpc_sspi_wrap_data: sspi_get_mic failed with 0x%lx",
 			    (unsigned long)maj_stat);
@@ -174,10 +173,11 @@ xdr_rpc_sspi_wrap_data(XDR *xdrs, xdrproc_t xdr_func, caddr_t xdr_ptr,
 	}
 	else if (svc == RPCSEC_SSPI_SVC_PRIVACY) {
 		/* Encrypt rpc_gss_data_t. */
-		maj_stat = sspi_wrap(ctx, cs, 0, &databuf, &wrapbuf, &conf_state);
-		if (maj_stat != SEC_E_OK) {
-			log_debug("xdr_rpc_sspi_wrap_data: sspi_wrap failed with 0x%lx",
-			    (unsigned long)maj_stat);
+		maj_stat = sspi_wrap(ctx, cs, seq, &databuf, &wrapbuf, &conf_state);
+		if (maj_stat != SEC_E_OK || !conf_state) {
+			log_debug("xdr_rpc_sspi_wrap_data: sspi_wrap failed with 0x%lx "
+			    "(conf_state=%u)", (unsigned long)maj_stat, conf_state);
+			sspi_release_buffer(&wrapbuf);
 			goto out_free;
 		}
 		/* Marshal databody_priv. */
@@ -198,19 +198,16 @@ xdr_rpc_sspi_unwrap_data(XDR *xdrs, xdrproc_t xdr_func, caddr_t xdr_ptr,
 {
 	XDR tmpxdrs;
 	sspi_buffer_desc databuf, wrapbuf;
-	uint32_t maj_stat;
-	u_int seq_num;
-        unsigned long qop_state;
-	u_int conf_state;
+	SECURITY_STATUS maj_stat;
+	u_int seq_num = 0;
+	unsigned long qop_state = 0;
+	u_int conf_state = 0;
 	bool_t xdr_stat;
 
     log_debug("in xdr_rpc_sspi_unwrap_data()");
 
-	if (xdr_func == (xdrproc_t)xdr_void || xdr_ptr == NULL)
-		return (TRUE);
-
-	memset(&databuf, 0, sizeof(databuf));
-	memset(&wrapbuf, 0, sizeof(wrapbuf));
+	(void)memset(&databuf, 0, sizeof(databuf));
+	(void)memset(&wrapbuf, 0, sizeof(wrapbuf));
 
 	if (svc == RPCSEC_SSPI_SVC_INTEGRITY) {
 		/* Decode databody_integ. */
@@ -274,20 +271,23 @@ xdr_rpc_sspi_unwrap_data(XDR *xdrs, xdrproc_t xdr_func, caddr_t xdr_ptr,
         sspi_release_buffer(&wrapbuf);
 #endif
 		/* Verify encryption and QOP. */
-		if (maj_stat != SEC_E_OK) {
-#if 0
-			gss_release_buffer(&min_stat, &databuf);
-#else
-            sspi_release_buffer(&databuf);
-#endif
-			log_debug("xdr_rpc_sspi_unwrap_data: sspi_unwrap failed with %x", maj_stat);
+		if (maj_stat != SEC_E_OK || !conf_state || qop_state != qop) {
+			sspi_release_buffer(&databuf);
+			log_debug("xdr_rpc_sspi_unwrap_data: sspi_unwrap failed "
+			    "with 0x%lx (conf_state=%u, qop_state=%lu, qop=%u)",
+			    (unsigned long)maj_stat, conf_state, qop_state, (u_int)qop);
 			return (FALSE);
 		}
 	}
+	else {
+		log_debug("xdr_rpc_sspi_unwrap_data: unsupported svc %d", (int)svc);
+		return (FALSE);
+	}
 	/* Decode rpc_gss_data_t (sequence number + arguments). */
 	xdrmem_create(&tmpxdrs, databuf.value, databuf.length, XDR_DECODE);
-	xdr_stat = (xdr_u_int(&tmpxdrs, &seq_num) &&
-                (*xdr_func)(&tmpxdrs, xdr_ptr));
+	xdr_stat = xdr_u_int(&tmpxdrs, &seq_num);
+	if (xdr_stat == TRUE && xdr_func != NULL)
+		xdr_stat = (*xdr_func)(&tmpxdrs, xdr_ptr);
 	XDR_DESTROY(&tmpxdrs);
 #if 0
 	gss_release_buffer(&min_stat, &databuf);
