@@ -443,6 +443,18 @@ xdrrec_getoutbase(XDR *xdrs)
 	return (buf);
 }
 
+u_int
+xdrrec_getsendsize(XDR *xdrs)
+{
+	RECSTREAM *rstrm;
+
+	if (xdrs == NULL || xdrs->x_ops != &xdrrec_ops ||
+	    xdrs->x_private == NULL)
+		return (0);
+	rstrm = (RECSTREAM *)xdrs->x_private;
+	return (rstrm->sendsize);
+}
+
 static int32_t *
 xdrrec_inline(
 	XDR *xdrs,
