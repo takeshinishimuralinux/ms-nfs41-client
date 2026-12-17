@@ -28,6 +28,7 @@
 #include <unistd.h>
 #endif /* !_WINTIRPC */
 #include <string.h>
+#include <limits.h>
 #include <errno.h>
 #include <rpc/types.h>
 #include <rpc/xdr.h>
@@ -794,23 +795,38 @@ SECURITY_STATUS sspi_wrap(void *arg_ctx, PCRITICAL_SECTION cs,
     ULONG ulQop = 0;
     SecPkgContext_Sizes ContextSizes;
     PBYTE p;
+    size_t total_len;
+
+    bufout->value = NULL;
+    bufout->length = 0;
+    if (conf_state != NULL)
+        *conf_state = 0;
+
+    (void)memset(&ContextSizes, 0, sizeof(ContextSizes));
+    (void)memset(SecBuff, 0, sizeof(SecBuff));
 
     if (cs != NULL)
         EnterCriticalSection(cs);
     maj_stat = QueryContextAttributes(ctx, SECPKG_ATTR_SIZES,
-       &ContextSizes);
+        &ContextSizes);
     if (cs != NULL)
         LeaveCriticalSection(cs);
-    if (maj_stat != SEC_E_OK) 
+    if (maj_stat != SEC_E_OK)
         goto out;
 
-    BuffDesc.ulVersion = 0;
+    BuffDesc.ulVersion = SECBUFFER_VERSION;
     BuffDesc.cBuffers = 3;
     BuffDesc.pBuffers = SecBuff;
 
     SecBuff[0].cbBuffer = ContextSizes.cbSecurityTrailer;
     SecBuff[0].BufferType = SECBUFFER_TOKEN;
-    SecBuff[0].pvBuffer = malloc(ContextSizes.cbSecurityTrailer);
+    if (ContextSizes.cbSecurityTrailer > 0) {
+        SecBuff[0].pvBuffer = malloc(ContextSizes.cbSecurityTrailer);
+        if (SecBuff[0].pvBuffer == NULL) {
+            maj_stat = SEC_E_INSUFFICIENT_MEMORY;
+            goto out_free;
+        }
+    }
 
     SecBuff[1].cbBuffer = bufin->length;
     SecBuff[1].BufferType = SECBUFFER_DATA;
@@ -819,7 +835,13 @@ SECURITY_STATUS sspi_wrap(void *arg_ctx, PCRITICAL_SECTION cs,
 
     SecBuff[2].cbBuffer = ContextSizes.cbBlockSize;
     SecBuff[2].BufferType = SECBUFFER_PADDING;
-    SecBuff[2].pvBuffer = malloc(ContextSizes.cbBlockSize);
+    if (ContextSizes.cbBlockSize > 0) {
+        SecBuff[2].pvBuffer = malloc(ContextSizes.cbBlockSize);
+        if (SecBuff[2].pvBuffer == NULL) {
+            maj_stat = SEC_E_INSUFFICIENT_MEMORY;
+            goto out_free;
+        }
+    }
 
     /*
      * Per Win32 SSPI documentation, concurrent |EncryptMessage()| calls on a
@@ -834,18 +856,38 @@ SECURITY_STATUS sspi_wrap(void *arg_ctx, PCRITICAL_SECTION cs,
     if (maj_stat != SEC_E_OK)
         goto out_free;
 
-    bufout->length = SecBuff[0].cbBuffer + SecBuff[1].cbBuffer + SecBuff[2].cbBuffer;
-    p = bufout->value = malloc(bufout->length);
-    memcpy(p, SecBuff[0].pvBuffer, SecBuff[0].cbBuffer);
-    p += SecBuff[0].cbBuffer;
-    memcpy(p, SecBuff[1].pvBuffer, SecBuff[1].cbBuffer);
-    p += SecBuff[1].cbBuffer;
-    memcpy(p, SecBuff[2].pvBuffer, SecBuff[2].cbBuffer);
+    total_len = (size_t)SecBuff[0].cbBuffer +
+        (size_t)SecBuff[1].cbBuffer +
+        (size_t)SecBuff[2].cbBuffer;
+    if (total_len == 0 || total_len > (size_t)INT_MAX) {
+        maj_stat = SEC_E_INSUFFICIENT_MEMORY;
+        goto out_free;
+    }
+
+    p = bufout->value = malloc(total_len);
+    if (p == NULL) {
+        maj_stat = SEC_E_INSUFFICIENT_MEMORY;
+        goto out_free;
+    }
+    bufout->length = (int)total_len;
+    if (SecBuff[0].cbBuffer > 0) {
+        (void)memcpy(p, SecBuff[0].pvBuffer, SecBuff[0].cbBuffer);
+        p += SecBuff[0].cbBuffer;
+    }
+    if (SecBuff[1].cbBuffer > 0) {
+        (void)memcpy(p, SecBuff[1].pvBuffer, SecBuff[1].cbBuffer);
+        p += SecBuff[1].cbBuffer;
+    }
+    if (SecBuff[2].cbBuffer > 0) {
+        (void)memcpy(p, SecBuff[2].pvBuffer, SecBuff[2].cbBuffer);
+    }
+    if (conf_state != NULL)
+        *conf_state = 1;
 out_free:
     free(SecBuff[0].pvBuffer);
     free(SecBuff[2].pvBuffer);
 
-    if (!maj_stat)
+    if (maj_stat == SEC_E_OK)
         log_hexdump(0, "cipher:", bufout->value, bufout->length, 0);
 out:
     return maj_stat;
@@ -857,12 +899,19 @@ SECURITY_STATUS sspi_unwrap(void *arg_ctx, PCRITICAL_SECTION cs,
                      unsigned long *qop_state)
 {
     PCtxtHandle ctx = arg_ctx;
-    uint32_t maj_stat;
+    SECURITY_STATUS maj_stat;
     SecBufferDesc BuffDesc;
     SecBuffer SecBuff[2];
     ULONG ulQop = 0;
 
-    BuffDesc.ulVersion    = 0;
+    bufout->value = NULL;
+    bufout->length = 0;
+    if (conf_state != NULL)
+        *conf_state = 0;
+    if (qop_state != NULL)
+        *qop_state = 0;
+
+    BuffDesc.ulVersion    = SECBUFFER_VERSION;
     BuffDesc.cBuffers     = 2;
     BuffDesc.pBuffers     = SecBuff;
 
@@ -888,14 +937,23 @@ SECURITY_STATUS sspi_unwrap(void *arg_ctx, PCRITICAL_SECTION cs,
         LeaveCriticalSection(cs);
     if (maj_stat != SEC_E_OK) return maj_stat;
 
-    bufout->length = SecBuff[1].cbBuffer;
-    bufout->value = malloc(bufout->length);
-    memcpy(bufout->value, SecBuff[1].pvBuffer, bufout->length);
+    if (SecBuff[1].cbBuffer == 0 ||
+        SecBuff[1].cbBuffer > (unsigned long)INT_MAX ||
+        SecBuff[1].pvBuffer == NULL)
+        return SEC_E_INVALID_TOKEN;
+
+    bufout->value = malloc(SecBuff[1].cbBuffer);
+    if (bufout->value == NULL)
+        return SEC_E_INSUFFICIENT_MEMORY;
+    bufout->length = (int)SecBuff[1].cbBuffer;
+    (void)memcpy(bufout->value, SecBuff[1].pvBuffer, (size_t)bufout->length);
 
     log_hexdump(0, "data:", bufout->value, bufout->length, 0);
 
-    *conf_state = 1;
-    *qop_state = 0;
+    if (conf_state != NULL)
+        *conf_state = (ulQop == SECQOP_WRAP_NO_ENCRYPT) ? 0 : 1;
+    if (qop_state != NULL)
+        *qop_state = (ulQop == SECQOP_WRAP_NO_ENCRYPT) ? 0 : ulQop;
 
     return SEC_E_OK;
 }
