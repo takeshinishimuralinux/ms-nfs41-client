@@ -25,6 +25,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdarg.h>
+#include <string.h>
+#include <limits.h>
 #ifndef _WINTIRPC
 #include <rpc/types.h>
 #endif /* !_WINTIRPC */
@@ -96,84 +98,96 @@ xdr_rpc_sspi_init_res(XDR *xdrs, struct rpc_sspi_init_res *p)
 	return (xdr_stat);
 }
 
+/*
+ * Minimum temporary buffer size for marshaling rpc_gss_data_t when
+ * xdrrec_getsendsize() is small (e.g. minimum wsize=8192 mounts with large
+ * metadata/ACL compounds) or unavailable (non-xdrrec streams).
+ */
+#define RPC_SSPI_WRAP_MIN_BUFSIZE (32768U)
+
 bool_t
 xdr_rpc_sspi_wrap_data(XDR *xdrs, xdrproc_t xdr_func, caddr_t xdr_ptr,
 		      PCtxtHandle ctx, PCRITICAL_SECTION cs,
 		      sspi_qop_t qop, rpc_sspi_svc_t svc, u_int seq)
 {
+	XDR tmpxdrs;
 	sspi_buffer_desc databuf, wrapbuf;
-	uint32_t maj_stat;
-	int start, end;
-        u_int conf_state;
-	bool_t xdr_stat;
+	SECURITY_STATUS maj_stat;
+	u_int max_bufsize;
+	size_t used_len = 0;
+	char *buf = NULL;
+	u_int conf_state = 0;
+	bool_t xdr_stat = FALSE;
 
-    log_debug("in xdr_rpc_sspi_wrap_data()");
+	(void)qop;
+	log_debug("in xdr_rpc_sspi_wrap_data()");
 
-    /* Skip databody length. */
-	start = XDR_GETPOS(xdrs);
-	XDR_SETPOS(xdrs, start + 4);
+	(void)memset(&databuf, 0, sizeof(databuf));
+	(void)memset(&wrapbuf, 0, sizeof(wrapbuf));
 
-	/* Marshal rpc_gss_data_t (sequence number + arguments). */
-	if (!xdr_u_int(xdrs, &seq) || !(*xdr_func)(xdrs, xdr_ptr))
+	/*
+	 * Marshal rpc_gss_data_t (sequence number + arguments) into a
+	 * standalone memory buffer so large payloads never flush plaintext
+	 * fragments onto xdrrec or exceed its fixed send buffer.
+	 *
+	 * FIXME: Using the maximum possible transport send buffer size
+	 * (clamped to at least RPC_SSPI_WRAP_MIN_BUFSIZE) over-allocates for
+	 * small metadata RPCs. A better buffer size calculation method is
+	 * needed (e.g., passing an upper bound/exact payload size from the
+	 * caller or reusing a per-context scratch buffer).
+	 */
+	max_bufsize = xdrrec_getsendsize(xdrs);
+	if (max_bufsize < RPC_SSPI_WRAP_MIN_BUFSIZE)
+		max_bufsize = RPC_SSPI_WRAP_MIN_BUFSIZE;
+	if (max_bufsize > (u_int)INT_MAX)
 		return (FALSE);
-	end = XDR_GETPOS(xdrs);
 
-	/* Set databuf to marshalled rpc_gss_data_t. */
-	databuf.length = end - start - 4;
-	XDR_SETPOS(xdrs, start + 4);
-	databuf.value = XDR_INLINE(xdrs, databuf.length);
+	buf = malloc((size_t)max_bufsize);
+	if (buf == NULL)
+		return (FALSE);
 
-	xdr_stat = FALSE;
+	xdrmem_create(&tmpxdrs, buf, max_bufsize, XDR_ENCODE);
+	if (!xdr_u_int(&tmpxdrs, &seq) || !(*xdr_func)(&tmpxdrs, xdr_ptr)) {
+		used_len = (size_t)XDR_GETPOS(&tmpxdrs);
+		XDR_DESTROY(&tmpxdrs);
+		goto out_free;
+	}
+	used_len = (size_t)XDR_GETPOS(&tmpxdrs);
+	databuf.value = buf;
+	databuf.length = (int)used_len;
+	XDR_DESTROY(&tmpxdrs);
 
 	if (svc == RPCSEC_SSPI_SVC_INTEGRITY) {
-		/* Marshal databody_integ length. */
-		XDR_SETPOS(xdrs, start);
-		if (!xdr_u_int(xdrs, (u_int *)&databuf.length))
-			return (FALSE);
-
 		/* Checksum rpc_gss_data_t. */
-#if 0
-		maj_stat = gss_get_mic(&min_stat, ctx, qop,
-				       &databuf, &wrapbuf);
-#else
-        maj_stat = sspi_get_mic(ctx, cs, 0, seq, &databuf, &wrapbuf);
-#endif
+		maj_stat = sspi_get_mic(ctx, cs, 0, seq, &databuf, &wrapbuf);
 		if (maj_stat != SEC_E_OK) {
-			log_debug("xdr_rpc_sspi_wrap_data: sspi_get_mic failed with %x", maj_stat);
-			return (FALSE);
+			log_debug("xdr_rpc_sspi_wrap_data: sspi_get_mic failed with 0x%lx",
+			    (unsigned long)maj_stat);
+			goto out_free;
 		}
-		/* Marshal checksum. */
-		XDR_SETPOS(xdrs, end);
-		xdr_stat = xdr_bytes(xdrs, (char **)&wrapbuf.value,
-                            (u_int *)&wrapbuf.length, (u_int)-1);
-#if 0
-		gss_release_buffer(&min_stat, &wrapbuf);
-#else
-        sspi_release_buffer(&wrapbuf);
-#endif
+		/* Marshal databody_integ and checksum. */
+		xdr_stat = (xdr_bytes(xdrs, (char **)&databuf.value,
+		                (u_int *)&databuf.length, (u_int)-1) &&
+		            xdr_bytes(xdrs, (char **)&wrapbuf.value,
+		                (u_int *)&wrapbuf.length, (u_int)-1));
+		sspi_release_buffer(&wrapbuf);
 	}
 	else if (svc == RPCSEC_SSPI_SVC_PRIVACY) {
 		/* Encrypt rpc_gss_data_t. */
-#if 0
-		maj_stat = gss_wrap(&min_stat, ctx, TRUE, qop, &databuf,
-				    &conf_state, &wrapbuf);
-#else
-        maj_stat = sspi_wrap(ctx, cs, 0, &databuf, &wrapbuf, &conf_state);
-#endif
+		maj_stat = sspi_wrap(ctx, cs, 0, &databuf, &wrapbuf, &conf_state);
 		if (maj_stat != SEC_E_OK) {
-			log_debug("xdr_rpc_sspi_wrap_data: sspi_wrap failed with %x", maj_stat);
-			return (FALSE);
+			log_debug("xdr_rpc_sspi_wrap_data: sspi_wrap failed with 0x%lx",
+			    (unsigned long)maj_stat);
+			goto out_free;
 		}
 		/* Marshal databody_priv. */
-		XDR_SETPOS(xdrs, start);
 		xdr_stat = xdr_bytes(xdrs, (char **)&wrapbuf.value,
-                            (u_int *)&wrapbuf.length, (u_int)-1);
-#if 0
-		gss_release_buffer(&min_stat, &wrapbuf);
-#else
-        sspi_release_buffer(&wrapbuf);
-#endif
+		                (u_int *)&wrapbuf.length, (u_int)-1);
+		sspi_release_buffer(&wrapbuf);
 	}
+
+out_free:
+	free(buf);
 	return (xdr_stat);
 }
 
