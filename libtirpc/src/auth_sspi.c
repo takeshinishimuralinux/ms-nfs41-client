@@ -525,6 +525,13 @@ authsspi_refresh(AUTH *auth, void *tmp)
 
             print_negotiated_attrs(&gd->ctx);
 
+			if ((gd->sec->svc == RPCSEC_SSPI_SVC_PRIVACY) &&
+			    !(ret_flags & ISC_RET_CONFIDENTIALITY)) {
+				log_debug("authgss_refresh: confidentiality requested "
+				    "but not negotiated (ret_flags=0x%lx)", ret_flags);
+				break;
+			}
+
 			seq = htonl(gr.gr_win);
 			bufin.value = (unsigned char *)&seq;
 			bufin.length = sizeof(seq);
