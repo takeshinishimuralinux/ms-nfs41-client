@@ -45,6 +45,18 @@ typedef enum {
 
 #define RPCSEC_SSPI_VERSION	1
 
+/*
+ * Wire GSS-API major status codes (RFC 2743 / RFC 2203) returned in
+ * rpc_sspi_init_res.gr_major. These are distinct from Win32 SSPI
+ * SECURITY_STATUS values (e.g. SEC_I_CONTINUE_NEEDED == 0x00090312).
+ */
+#ifndef RPCSEC_GSS_S_COMPLETE
+#define RPCSEC_GSS_S_COMPLETE		0U
+#endif
+#ifndef RPCSEC_GSS_S_CONTINUE_NEEDED
+#define RPCSEC_GSS_S_CONTINUE_NEEDED	1U
+#endif
+
 #define sspi_name_t SEC_CHAR *
 #define sspi_qop_t uint32_t
 

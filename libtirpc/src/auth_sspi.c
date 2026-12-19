@@ -491,8 +491,8 @@ authsspi_refresh(AUTH *auth, void *tmp)
             FreeContextBuffer(send_token.value);
 #endif
 			if (call_stat != RPC_SUCCESS ||
-			    (gr.gr_major != SEC_E_OK &&
-			     gr.gr_major != SEC_I_CONTINUE_NEEDED))
+			    (gr.gr_major != RPCSEC_GSS_S_COMPLETE &&
+			     gr.gr_major != RPCSEC_GSS_S_CONTINUE_NEEDED))
 				break;
 
 			if (gr.gr_ctx.length != 0) {
@@ -515,6 +515,12 @@ authsspi_refresh(AUTH *auth, void *tmp)
                 rtkn[0].BufferType = SECBUFFER_TOKEN;
                 rtkn[0].cbBuffer = gr.gr_token.length;
                 rtkn[0].pvBuffer = gr.gr_token.value;
+			}
+			else if (maj_stat == SEC_I_CONTINUE_NEEDED) {
+				log_debug("authgss_refresh: server returned no token while "
+				    "client requires continuation (gr_major=0x%x)",
+				    gr.gr_major);
+				break;
 			}
 			gd->gc.gc_proc = RPCSEC_SSPI_CONTINUE_INIT;
 		}
