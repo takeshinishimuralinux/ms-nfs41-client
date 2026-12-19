@@ -208,9 +208,10 @@ void nfs41_open_state_deref(
  *    the open file in question SHOULD be used.
  * o  Finally, if none of the above apply, then a special stateid SHOULD
  *    be used. */
-void nfs41_open_stateid_arg(
-    IN nfs41_open_state *state,
-    OUT stateid_arg *arg)
+static void open_stateid_arg(
+    IN nfs41_open_state *restrict state,
+    OUT stateid_arg *restrict arg,
+    IN bool for_write)
 {
     arg->type = STATEID_UNINITIALISED;
     arg->open = state;
@@ -220,22 +221,30 @@ void nfs41_open_stateid_arg(
 
     if (state->delegation.state) {
         nfs41_delegation_state *deleg = state->delegation.state;
+        bool wait_for_open = false;
+
         AcquireSRWLockShared(&deleg->lock);
         if (deleg->status == DELEGATION_GRANTED) {
-            arg->type = STATEID_DELEG_FILE;
-            stateid4_cpy(&arg->stateid, &deleg->state.stateid);
+            if (!for_write || (deleg->state.type == OPEN_DELEGATE_WRITE)) {
+                arg->type = STATEID_DELEG_FILE;
+                stateid4_cpy(&arg->stateid, &deleg->state.stateid);
+            }
+        } else {
+            wait_for_open = true;
         }
         ReleaseSRWLockShared(&deleg->lock);
 
         if (arg->type == STATEID_DELEG_FILE)
             goto out;
 
-        DPRINTF(2, ("delegation recalled, waiting for open stateid...\n"));
+        if (wait_for_open) {
+            DPRINTF(2, ("delegation recalled, waiting for open stateid...\n"));
 
-        /* wait for nfs41_delegation_to_open() to recover open stateid */
-        while (!state->do_close)
-            SleepConditionVariableSRW(&state->delegation.cond, &state->lock,
-                INFINITE, CONDITION_VARIABLE_LOCKMODE_SHARED);
+            /* wait for nfs41_delegation_to_open() to recover open stateid */
+            while (!state->do_close)
+                SleepConditionVariableSRW(&state->delegation.cond, &state->lock,
+                    INFINITE, CONDITION_VARIABLE_LOCKMODE_SHARED);
+        }
     }
 
     if (state->locks.stateid.seqid) {
@@ -252,6 +261,20 @@ out:
     ReleaseSRWLockShared(&state->lock);
 
     EASSERT(arg->type != STATEID_UNINITIALISED);
+}
+
+void nfs41_open_stateid_arg(
+    IN nfs41_open_state *restrict state,
+    OUT stateid_arg *restrict arg)
+{
+    open_stateid_arg(state, arg, false);
+}
+
+void nfs41_open_write_stateid_arg(
+    IN nfs41_open_state *restrict state,
+    OUT stateid_arg *restrict arg)
+{
+    open_stateid_arg(state, arg, true);
 }
 
 /* client list of associated open state */
@@ -953,7 +976,7 @@ void set_hiddensystemarchive_attrs(ULONG file_attrs, nfs41_open_state *state)
         .archive = ((file_attrs & FILE_ATTRIBUTE_ARCHIVE) ? 1 : 0),
     };
 
-    nfs41_open_stateid_arg(state, &stateid);
+    nfs41_open_write_stateid_arg(state, &stateid);
     status = nfs41_setattr(state->session,
         &state->file, &stateid, &createattrs);
 

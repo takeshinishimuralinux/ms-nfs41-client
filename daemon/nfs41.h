@@ -608,8 +608,12 @@ void nfs41_open_state_deref(
     IN nfs41_open_state *state);
 struct __stateid_arg;
 void nfs41_open_stateid_arg(
-    IN nfs41_open_state *state,
-    OUT struct __stateid_arg *arg);
+    IN nfs41_open_state *restrict state,
+    OUT struct __stateid_arg *restrict arg);
+
+void nfs41_open_write_stateid_arg(
+    IN nfs41_open_state *restrict state,
+    OUT struct __stateid_arg *restrict arg);
 
 
 /* ea.c */

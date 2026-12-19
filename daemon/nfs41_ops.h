@@ -121,6 +121,20 @@ enum nfs_opnum4 {
     OP_ILLEGAL              = 10044
 };
 
+/*
+ * Test whether |enum nfs_opnum4| |op| is a write or modifying operation
+ * that requires a write-capable stateid (i.e. must not use
+ * |OPEN_DELEGATE_READ|)
+ */
+#define IS_NFSOPNUM_WRITE_OP(op) \
+    ((((op) == OP_WRITE) || \
+      ((op) == OP_WRITE_SAME) || \
+      ((op) == OP_SETATTR) || \
+      ((op) == OP_ALLOCATE) || \
+      ((op) == OP_DEALLOCATE) || \
+      ((op) == OP_COPY) || \
+      ((op) == OP_CLONE))?true:false)
+
 
 /* OP_EXCHANGE_ID */
 enum {

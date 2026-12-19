@@ -769,8 +769,8 @@ static bool_t recover_stateid_lock(
 }
 
 static bool_t recover_stateid_delegation(
-    IN nfs_argop4 *argop,
-    IN stateid_arg *stateid)
+    IN nfs_argop4 *restrict argop,
+    IN stateid_arg *restrict stateid)
 {
     bool_t retry = FALSE;
 
@@ -784,7 +784,22 @@ static bool_t recover_stateid_delegation(
             nfs41_delegation_state *deleg = stateid->open->delegation.state;
             stateid4 *source = &deleg->state.stateid;
             AcquireSRWLockShared(&deleg->lock);
-            if (stateid4_cmp(&stateid->stateid, source)) {
+            if (IS_NFSOPNUM_WRITE_OP(argop->op) &&
+                (deleg->state.type != OPEN_DELEGATE_WRITE)) {
+                /*
+                 * Never retry a write/modifying op with a read delegation;
+                 * fall back to lock or open stateid if available
+                 */
+                if (stateid->open->locks.stateid.seqid) {
+                    stateid4_cpy(&stateid->stateid, &stateid->open->locks.stateid);
+                    stateid->type = STATEID_LOCK;
+                    retry = TRUE;
+                } else if (stateid->open->do_close) {
+                    stateid4_cpy(&stateid->stateid, &stateid->open->stateid);
+                    stateid->type = STATEID_OPEN;
+                    retry = TRUE;
+                }
+            } else if (stateid4_cmp(&stateid->stateid, source)) {
                 stateid4_cpy(&stateid->stateid, source);
                 retry = TRUE;
             }

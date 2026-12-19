@@ -947,7 +947,7 @@ int chgrp_to_primarygroup(
     (void)strcpy(createchgrpattrs.owner_group, group_ie->nfsname.buf);
 
     stateid_arg stateid;
-    nfs41_open_stateid_arg(state, &stateid);
+    nfs41_open_write_stateid_arg(state, &stateid);
 
     chgrp_status = nfs41_setattr(state->session, &state->file, &stateid,
         &createchgrpattrs);

@@ -382,7 +382,7 @@ static int handle_setacl(void *daemon_context, nfs41_upcall *upcall)
     nfs41_delegation_return(state->session, &state->file,
         OPEN_DELEGATE_WRITE, FALSE);
 
-    nfs41_open_stateid_arg(state, &stateid);
+    nfs41_open_write_stateid_arg(state, &stateid);
     if (DPRINTF_LEVEL_ENABLED(ACLLVL2)) {
         print_nfs41_file_info("handle_setacl: nfs41_setattr() info IN:", &info);
     }

@@ -259,7 +259,7 @@ static int handle_nfs41_setattr_basicinfo(void *daemon_context,
             OPEN_DELEGATE_READ, FALSE);
     }
 
-    nfs41_open_stateid_arg(state, &stateid);
+    nfs41_open_write_stateid_arg(state, &stateid);
 
     status = nfs41_setattr(state->session, &state->file, &stateid, &info);
     if (status) {
@@ -782,7 +782,7 @@ static int handle_nfs41_set_size(void *daemon_context, setattr_upcall_args *args
     nfs41_delegation_return(state->session, &state->file,
         OPEN_DELEGATE_READ, FALSE);
 
-    nfs41_open_stateid_arg(state, &stateid);
+    nfs41_open_write_stateid_arg(state, &stateid);
 
     info.size = size->QuadPart;
     info.attrmask.count = 1;

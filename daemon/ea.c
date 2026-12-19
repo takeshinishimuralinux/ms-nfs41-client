@@ -242,7 +242,7 @@ static int handle_setexattr(void *daemon_context, nfs41_upcall *upcall)
         nfs41_file_info info;
         stateid_arg stateid;
 
-        nfs41_open_stateid_arg(state, &stateid);
+        nfs41_open_write_stateid_arg(state, &stateid);
 
         info.mode = args->mode;
         info.attrmask.arr[0] = 0;

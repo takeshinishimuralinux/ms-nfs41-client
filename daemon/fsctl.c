@@ -420,7 +420,7 @@ int handle_setzerodata(void *daemon_context,
         goto out;
     }
 
-    nfs41_open_stateid_arg(state, &stateid);
+    nfs41_open_write_stateid_arg(state, &stateid);
 
     status = nfs42_deallocate(session, file, &stateid,
          offset_start, len, &info);
@@ -577,7 +577,7 @@ retry_copy_process:
     (void)memset(info, 0, sizeof(*info));
 
     nfs41_open_stateid_arg(src_state, &src_stateid);
-    nfs41_open_stateid_arg(dst_state, &dst_stateid);
+    nfs41_open_write_stateid_arg(dst_state, &dst_stateid);
 
     /*
      * First punch a hole into the destination to make sure that any
@@ -867,7 +867,7 @@ int handle_duplicatedata(void *daemon_context,
         OPEN_DELEGATE_READ, FALSE);
 
     nfs41_open_stateid_arg(src_state, &src_stateid);
-    nfs41_open_stateid_arg(dst_state, &dst_stateid);
+    nfs41_open_write_stateid_arg(dst_state, &dst_stateid);
 
     /*
      * Get src file fsid
